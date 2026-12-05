@@ -1,0 +1,70 @@
+"use client"
+
+import { useState, type FormEvent } from 'react'
+import useSWR from 'swr'
+import './settings.css'
+import { GrowizLoading } from './loading'
+import { crmAction, CrmActionError, refreshCrm } from './client-api'
+import { responseError } from '@/lib/growiz/response-error.mjs'
+
+type Settings = { name: string; email: string; timezone: string; currency: string; version: number }
+type Backup = { id: string; created_at: number; size_bytes: number | null; status: 'completed' | 'failed'; trigger: 'auto' | 'manual' }
+type Backups = { backups: Backup[]; lastBackup: number | null; nextBackup: string }
+async function fetcher<T>(url: string): Promise<T> {
+  const response = await fetch(url, { cache: 'no-store' })
+  if (!response.ok) throw new Error(await responseError(response, 'Unable to load settings.'))
+  return response.json()
+}
+const formatDate = (value: string | number | null) => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'
+const size = (value: number | null) => value == null ? '—' : value < 1024 ? `${value} B` : value < 1048576 ? `${(value / 1024).toFixed(1)} KB` : `${(value / 1048576).toFixed(1)} MB`
+
+function BasicSettings({ initial, reload }: { initial: Settings; reload: () => Promise<unknown> }) {
+  const [values, setValues] = useState(initial)
+  const [pending, setPending] = useState(false)
+  const [notice, setNotice] = useState<{ text: string; error: boolean }>()
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setPending(true); setNotice(undefined)
+    try {
+      const response = await crmAction<{ ok: boolean; settings: Settings }>({ action: 'settings', data: values })
+      setValues(response.settings); await reload(); await refreshCrm()
+      setNotice({ text: 'Settings saved.', error: false })
+    } catch (error) {
+      setNotice({ text: error instanceof CrmActionError && error.status === 409 ? 'Settings changed elsewhere. Refresh this page before saving again.' : error instanceof Error ? error.message : 'Settings could not be saved.', error: true })
+    } finally { setPending(false) }
+  }
+  return <section className="finance-panel settings-card" aria-labelledby="basic-settings-title">
+    <div className="settings-card-heading"><div><h2 id="basic-settings-title">Basic settings</h2><p>Your agency details and defaults.</p></div></div>
+    <form className="settings-form" onSubmit={(event) => void save(event)}>
+      <label>Agency name<input value={values.name} maxLength={180} required onChange={(event) => setValues({ ...values, name: event.target.value })} /></label>
+      <label>Support / contact email<input type="email" maxLength={254} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
+      <label>Timezone<input value={values.timezone} maxLength={100} required placeholder="e.g. Asia/Karachi" onChange={(event) => setValues({ ...values, timezone: event.target.value })} /></label>
+      <label>Default currency<select value={values.currency} onChange={(event) => setValues({ ...values, currency: event.target.value })}>{['PKR','USD','GBP','AUD'].map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></label>
+      <div className="settings-actions"><button className="button-primary" disabled={pending} type="submit">{pending ? 'Saving…' : 'Save'}</button>{notice ? <span role={notice.error ? 'alert' : 'status'}>{notice.text}</span> : null}</div>
+    </form>
+  </section>
+}
+
+function BackupCard() {
+  const { data, error, mutate } = useSWR<Backups>('/api/growiz/backups', fetcher)
+  const [pending, setPending] = useState(false)
+  const [notice, setNotice] = useState('')
+  async function runBackup() {
+    setPending(true); setNotice('')
+    try {
+      const response = await fetch('/api/growiz/backups', { method: 'POST' })
+      if (!response.ok) throw new Error(await responseError(response, 'Backup could not be created.'))
+      await mutate(); setNotice('Backup completed.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'Backup could not be created.'); await mutate() }
+    finally { setPending(false) }
+  }
+  return <section className="finance-panel settings-card" aria-labelledby="backups-title">
+    <div className="settings-card-heading settings-backup-heading"><div><h2 id="backups-title">Backups</h2><p>Keep a secure copy of your workspace data.</p></div><button className="button-secondary" type="button" onClick={() => void runBackup()} disabled={pending}>{pending ? <><span aria-hidden="true"><GrowizLoading kind="login" /></span>Backing up…</> : 'Back up now'}</button></div>
+    {error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="dialog" /> : <><p className="settings-status">Automatic daily backup · Last backup: {formatDate(data.lastBackup)} · Next: {formatDate(data.nextBackup)}</p>{data.backups.length ? <ul className="settings-backup-list">{data.backups.map((backup) => <li key={backup.id}><div><strong>{formatDate(backup.created_at)}</strong><span>{size(backup.size_bytes)} · {backup.status === 'completed' ? 'Completed' : 'Failed'} <span className="settings-tag">{backup.trigger === 'auto' ? 'Automatic' : 'Manual'}</span></span></div>{backup.status === 'completed' ? <a className="button-secondary" href={`/api/growiz/backups/${encodeURIComponent(backup.id)}/download`}>Download</a> : <button className="button-secondary" type="button" disabled>Download</button>}</li>)}</ul> : <p className="settings-empty">No backups yet. The first backup runs automatically tonight.</p>}</>}
+    {notice ? <p role="status">{notice}</p> : null}
+  </section>
+}
+
+export function SettingsPage() {
+  const { data, error, mutate } = useSWR<{ settings: Settings }>('/api?route=crm&scope=settings', fetcher)
+  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="dialog" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} /><BackupCard /></>}</div>
+}

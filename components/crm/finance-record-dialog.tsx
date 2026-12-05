@@ -1,0 +1,127 @@
+"use client"
+
+import { useMemo, useState } from "react"
+import type { FormEvent } from "react"
+import { crmAction, refreshCrm } from "./client-api"
+import { FinanceDialog } from "./finance-dialog"
+import { uploadGrowizFile } from "./file-upload"
+import { financeExpenseCategories, currencyLabel, dateKey, dataOf } from "./finance-utils"
+import type { CrmRecord, CrmState } from "./types"
+
+type FinanceRecordDialogProps = {
+  state: CrmState
+  kind: "payment" | "expense"
+  initialInvoice?: CrmRecord | null
+  onClose: () => void
+}
+
+const paymentMethods = ["Bank transfer", "Card", "JazzCash / Easypaisa", "Cash"]
+
+export function FinanceRecordDialog({ state, kind, initialInvoice = null, onClose }: FinanceRecordDialogProps) {
+  const isPayment = kind === "payment"
+  const invoices = state.records.filter((record) => record.kind === "invoice" && !["Draft", "Void"].includes(String(dataOf(record).status)))
+  const banks = state.records.filter((record) => record.kind === "bank")
+  const clients = state.records.filter((record) => record.kind === "client")
+  const campaigns = state.records.filter((record) => record.kind === "campaign")
+  const [invoiceId, setInvoiceId] = useState(initialInvoice?.id || "")
+  const linkedInvoice = invoices.find((invoice) => invoice.id === invoiceId) || null
+  const initialCurrency = currencyLabel(dataOf(linkedInvoice).currency || dataOf(banks[0]).currency)
+  const [bankId, setBankId] = useState(String(dataOf(linkedInvoice).bank || banks.find((bank) => String(dataOf(bank).status || "Active") === "Active")?.id || ""))
+  const [name, setName] = useState(isPayment ? linkedInvoice ? `Payment for ${linkedInvoice.name}` : "" : "")
+  const [date, setDate] = useState(dateKey())
+  const [amount, setAmount] = useState(linkedInvoice ? String(dataOf(linkedInvoice).amount || "") : "")
+  const [method, setMethod] = useState(paymentMethods[0])
+  const [reference, setReference] = useState("")
+  const [category, setCategory] = useState(financeExpenseCategories[0])
+  const [clientId, setClientId] = useState("")
+  const [campaignId, setCampaignId] = useState("")
+  const [recurring, setRecurring] = useState(false)
+  const [notes, setNotes] = useState("")
+  const [file, setFile] = useState<File | null>(null)
+  const [savedId, setSavedId] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+
+  const activeBanks = useMemo(() => banks.filter((bank) => String(dataOf(bank).status || "Active") === "Active" || bank.id === bankId), [bankId, banks])
+  const selectedBank = banks.find((bank) => bank.id === bankId)
+  const currency = currencyLabel(dataOf(linkedInvoice).currency || dataOf(selectedBank).currency || initialCurrency)
+
+  function chooseInvoice(value: string) {
+    const nextInvoice = invoices.find((invoice) => invoice.id === value)
+    setInvoiceId(value)
+    if (nextInvoice) {
+      setBankId(String(dataOf(nextInvoice).bank || ""))
+      setAmount(String(Math.max(0, Number(dataOf(nextInvoice).amount || 0))))
+      setName(`Payment for ${nextInvoice.name}`)
+    }
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError("")
+    let recordId = savedId
+    try {
+      if (!recordId) {
+        const result = isPayment
+          ? await crmAction({
+            kind,
+            name: name.trim(),
+            data: { status: "Received", invoice: invoiceId, bank: bankId, date, amount: Number(amount), currency, method, reference: reference.trim(), notes: notes.trim() },
+          })
+          : await crmAction({
+            kind,
+            name: name.trim(),
+            client: clientId,
+            data: { status: "Recorded", vendor: name.trim(), category, client: clientId, campaign: campaignId, bank: bankId, date, amount: Number(amount), currency, recurring: recurring ? "true" : "false", notes: notes.trim() },
+          })
+        if (!result.id) throw new Error("The finance record was saved without an identifier.")
+        recordId = result.id
+        setSavedId(result.id)
+      }
+      if (file && recordId) {
+        await uploadGrowizFile(file, { target: "record", recordId, kind, visibility: "internal", purpose: isPayment ? "payment-proof" : "receipt" })
+      }
+      await refreshCrm()
+      onClose()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `The ${isPayment ? "payment" : "expense"} could not be saved.`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <FinanceDialog
+    eyebrow="FINANCE / LEDGER"
+    title={isPayment ? "Record payment" : "Record expense"}
+    description={isPayment ? "Post a receipt or manual credit to the selected bank account." : "Record an operating cost and link it to its bank account."}
+    error={error}
+    className="finance-entry-drawer"
+    onClose={onClose}
+    footer={<div className="finance-form-actions"><button className="button-secondary" type="button" disabled={busy} onClick={onClose}>Cancel</button><button className="button-primary" type="submit" form="finance-record-form" disabled={busy}>{busy ? "Saving…" : savedId ? "Finish upload" : isPayment ? "Record payment" : "Record expense"}</button></div>}
+  >
+    <form id="finance-record-form" className="finance-invoice-layout finance-record-form" onSubmit={(event) => void save(event)}>
+      <section className="finance-form-section">
+        <h3>{isPayment ? "Payment details" : "Expense details"}</h3>
+        <div className="finance-form-grid">
+          <label className="finance-form-wide">{isPayment ? "Payment reason or reference" : "Vendor / expense"}<input required maxLength={180} value={name} disabled={Boolean(savedId)} placeholder={isPayment ? "e.g. Client payment or manual credit" : "e.g. Monthly software plan"} onChange={(event) => setName(event.target.value)} /></label>
+          {isPayment ? <label className="finance-form-wide">Invoice (optional)<select value={invoiceId} disabled={Boolean(savedId) || Boolean(initialInvoice)} onChange={(event) => chooseInvoice(event.target.value)}><option value="">Manual credit</option>{invoices.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.name} · {invoice.clientName || "Client"}</option>)}</select></label> : <>
+            <label>Category<select value={category} disabled={Boolean(savedId)} onChange={(event) => setCategory(event.target.value)}>{financeExpenseCategories.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label>Client<select value={clientId} disabled={Boolean(savedId)} onChange={(event) => setClientId(event.target.value)}><option value="">Not linked</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
+            <label>Campaign<select value={campaignId} disabled={Boolean(savedId)} onChange={(event) => setCampaignId(event.target.value)}><option value="">Not linked</option>{campaigns.filter((campaign) => !clientId || campaign.client === clientId).map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
+          </>}
+          <label className="finance-form-wide">{isPayment ? "Credit to bank account" : "Debit from bank account"}<select required value={bankId} disabled={Boolean(savedId) || Boolean(linkedInvoice)} onChange={(event) => setBankId(event.target.value)}><option value="">Select active bank account</option>{activeBanks.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {currencyLabel(dataOf(bank).currency)}</option>)}</select><small className="finance-field-help">{linkedInvoice ? `Invoice payments are credited to ${selectedBank?.name || "the invoice bank"}.` : "Choose the account used for this transaction."}</small></label>
+          {isPayment ? <>
+            <label>Payment method<select value={method} disabled={Boolean(savedId)} onChange={(event) => setMethod(event.target.value)}>{paymentMethods.map((item) => <option key={item}>{item}</option>)}</select></label>
+            <label>Transaction reference<input maxLength={160} value={reference} disabled={Boolean(savedId)} placeholder="Bank reference or receipt number" onChange={(event) => setReference(event.target.value)} /></label>
+          </> : <label className="finance-recurring-field"><input type="checkbox" checked={recurring} disabled={Boolean(savedId)} onChange={(event) => setRecurring(event.target.checked)} /><span>Recurring monthly expense</span></label>}
+          <label>Date<input required type="date" value={date} disabled={Boolean(savedId)} onChange={(event) => setDate(event.target.value)} /></label>
+          <label>Amount ({currency})<input required type="number" min="0.01" step="0.01" value={amount} disabled={Boolean(savedId)} onChange={(event) => setAmount(event.target.value)} /></label>
+          <label className="finance-form-wide">{isPayment ? "Proof attachment" : "Receipt upload"}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain" disabled={busy} onChange={(event) => setFile(event.currentTarget.files?.[0] || null)} /><small className="finance-field-help">Optional private file · up to 50 MB.</small></label>
+          {file ? <p className="finance-form-note finance-form-wide">{file.name}</p> : null}
+          <label className="finance-form-wide">Notes / purpose<textarea rows={3} maxLength={4000} value={notes} disabled={Boolean(savedId)} onChange={(event) => setNotes(event.target.value)} /></label>
+        </div>
+      </section>
+    </form>
+  </FinanceDialog>
+}

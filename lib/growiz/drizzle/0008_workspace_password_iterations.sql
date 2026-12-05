@@ -1,0 +1,1 @@
+ALTER TABLE workspace_passwords ADD COLUMN iterations INTEGER NOT NULL DEFAULT 100000;

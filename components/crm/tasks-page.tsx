@@ -1,0 +1,319 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import type { DragEvent } from "react"
+import useSWR from "swr"
+import { GrowizLoading } from "./loading"
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, FileText, List, LockKeyhole, MessageSquare, Paperclip, Plus, Search, ShieldAlert, UserRound } from "lucide-react"
+import { CrmRecord, CrmState, recordText } from "./types"
+import { crmAction, refreshCrm } from "./client-api"
+import { uploadGrowizFile } from "./file-upload"
+import { daysFromToday } from "./productivity-data"
+import { DataTable, DataTableColumn, DueBadge, EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
+
+type TasksPageProps = {
+  state: CrmState
+  onCreate: () => void
+  onEdit: (record: CrmRecord) => void
+}
+type TaskStatus = "Pending" | "In progress" | "In review" | "Complete"
+type ThreadMessage = { id: string; role: string; author: string; body: string; created: number; visibility?: "client" | "internal" }
+type ThreadResponse = { messages: ThreadMessage[]; unread: number; latest: number }
+type Attachment = { id: string; name: string; type: string; size: number; visibility?: "client" | "internal"; uploadedAt?: number; uploader?: string }
+type TaskActivity = { id?: string; text?: string; actor?: string; created?: number }
+
+const statuses: TaskStatus[] = ["Pending", "In progress", "In review", "Complete"]
+const priorities = ["Low", "Medium", "High", "Urgent"]
+const threadFetcher = async (url: string): Promise<ThreadResponse> => {
+  const response = await fetch(url, { cache: "no-store" })
+  const data = await response.json() as ThreadResponse & { error?: string }
+  if (!response.ok) throw new Error(data.error || "The conversation could not be loaded.")
+  return data
+}
+
+function dueDate(task: CrmRecord) {
+  return recordText(task, "dueDate") || recordText(task, "date")
+}
+
+function isComplete(task: CrmRecord) {
+  return ["complete", "completed", "done"].includes(recordText(task, "status").toLowerCase())
+}
+
+function daysUntil(value: string) {
+  return daysFromToday(value)
+}
+
+function taskOrder(left: CrmRecord, right: CrmRecord) {
+  const leftDays = daysUntil(dueDate(left)) ?? Infinity
+  const rightDays = daysUntil(dueDate(right)) ?? Infinity
+  if (!isComplete(left) && leftDays < 0 && (isComplete(right) || rightDays >= 0)) return -1
+  if (!isComplete(right) && rightDays < 0 && (isComplete(left) || leftDays >= 0)) return 1
+  return leftDays - rightDays
+}
+
+function initials(value: string) {
+  return value.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "?"
+}
+
+function TaskCard({ task, onOpen, onDragStart, selected = false, onSelect }: { task: CrmRecord; onOpen: () => void; onDragStart?: (event: DragEvent<HTMLElement>) => void; selected?: boolean; onSelect?: (selected: boolean) => void }) {
+  const due = dueDate(task)
+  const complete = isComplete(task)
+  return <article className={`task-card ${selected ? "is-selected" : ""}`} draggable={Boolean(onDragStart)} onDragStart={onDragStart}>
+    <div className="task-card-top"><span className="task-card-labels">{onSelect ? <label className="task-card-select"><input type="checkbox" checked={selected} onChange={(event) => onSelect(event.target.checked)} aria-label={`Select ${task.name}`} /></label> : null}<StatusBadge status={recordText(task, "priority") || "Normal"} />{task.data.needsAttention === true ? <StatusBadge status="Needs attention" /> : null}</span><span className="task-card-owner" title={task.workerName || task.assignee || "Unassigned"}><UserRound aria-hidden="true" />{initials(task.workerName || task.assignee || "Unassigned")}</span></div>
+    <button className="task-card-title" type="button" onClick={onOpen}>{task.name}</button>
+    <div className="task-card-client">{task.clientName || "Workspace task"}</div>
+    <div className="task-card-meta"><DueBadge due={due} complete={complete} /><span>{recordText(task, "type") || "Task"}</span></div>
+    {recordText(task, "notes") ? <p className="task-card-notes">{recordText(task, "notes")}</p> : null}
+    <button className="task-card-open" type="button" onClick={onOpen}><MessageSquare aria-hidden="true" /> Open task</button>
+  </article>
+}
+
+function TaskDrawer({ task, state, onClose, onEdit }: { task: CrmRecord; state: CrmState; onClose: () => void; onEdit: (task: CrmRecord) => void }) {
+  const [visibility, setVisibility] = useState<"client" | "internal">("client")
+  const [draft, setDraft] = useState("")
+  const [changeReason, setChangeReason] = useState("")
+  const [concernReason, setConcernReason] = useState("")
+  const [showChangeForm, setShowChangeForm] = useState(false)
+  const [showConcernForm, setShowConcernForm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const isAdmin = state.user.role === "owner" || state.user.role === "admin"
+  const isClient = state.user.role === "client"
+  const canTeamMove = isAdmin || state.user.role === "team"
+  const activeVisibility = isClient ? "client" : visibility
+  const threadKey = `/api?route=crm&task=${encodeURIComponent(task.id)}&visibility=${activeVisibility}`
+  const { data: thread, error: threadError, isLoading, mutate } = useSWR<ThreadResponse>(threadKey, threadFetcher, { refreshInterval: 15000, revalidateOnFocus: true })
+  const taskAttachments = Array.isArray(task.data.attachments) ? task.data.attachments as Attachment[] : []
+  const visibleAttachments = taskAttachments.filter((file) => (file.visibility || "client") === activeVisibility)
+  const activities = Array.isArray(task.data.activity) ? task.data.activity as TaskActivity[] : []
+  const due = dueDate(task)
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose() }
+    document.addEventListener("keydown", onKeyDown)
+    return () => document.removeEventListener("keydown", onKeyDown)
+  }, [onClose])
+
+  async function updateTask(payload: Record<string, unknown>) {
+    setBusy(true)
+    setError("")
+    try {
+      await crmAction(payload)
+      await refreshCrm()
+      await mutate()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The task could not be updated.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function moveStatus(status: TaskStatus, changeReasonValue = "") {
+    if (status === "Complete" && !isAdmin && !isClient) return
+    const data = { ...task.data, status, ...(changeReasonValue ? { changeReason: changeReasonValue } : {}) }
+    await updateTask({ id: task.id, version: task.version, name: task.name, assignee: task.assignee || "", data })
+    setChangeReason("")
+    setShowChangeForm(false)
+  }
+
+  async function sendMessage() {
+    const text = draft.trim()
+    if (!text || busy) return
+    setBusy(true)
+    setError("")
+    try {
+      await crmAction({ action: "message", id: task.id, messageId: crypto.randomUUID(), text, visibility: activeVisibility })
+      setDraft("")
+      await mutate()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Your message could not be sent.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function markRead() {
+    setError("")
+    try {
+      await crmAction({ action: "markRead", id: task.id, visibility: activeVisibility })
+      await mutate()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Messages could not be marked as read.")
+    }
+  }
+
+  async function uploadFile(file?: File) {
+    if (!file) return
+    setBusy(true)
+    setError("")
+    try {
+      await uploadGrowizFile(file, { target: "task", recordId: task.id, kind: "task", visibility: activeVisibility })
+      await refreshCrm()
+      await mutate()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The file could not be uploaded.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function raiseConcern() {
+    const reason = concernReason.trim()
+    if (!reason) return
+    await updateTask({ action: "concern", id: task.id, reason })
+    setConcernReason("")
+    setShowConcernForm(false)
+  }
+
+  const statusActions = canTeamMove ? <div className="task-status-stepper" aria-label="Task status">
+    {statuses.map((status, index) => <button key={status} type="button" disabled={busy || (!isAdmin && status === "Complete")} aria-current={recordText(task, "status") === status ? "step" : undefined} className={statuses.indexOf(recordText(task, "status") as TaskStatus) >= index ? "is-reached" : ""} onClick={() => void moveStatus(status)}><span>{index + 1}</span>{status}</button>)}
+    {isComplete(task) ? <button className="button-secondary task-reopen" type="button" disabled={busy} onClick={() => void moveStatus("In progress")}>Reopen task</button> : null}
+  </div> : null
+
+  return <div className="drawer-layer task-drawer-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <aside className="entity-drawer task-drawer" role="dialog" aria-modal="true" aria-labelledby="task-drawer-title">
+      <div className="entity-drawer-header"><div><p className="page-eyebrow">TASK / {task.clientName || "WORKSPACE"}</p><h2 id="task-drawer-title">{task.name}</h2></div><button className="icon-button" type="button" aria-label="Close task" onClick={onClose}>×</button></div>
+      <div className="entity-drawer-status"><StatusBadge status={recordText(task, "status")} />{due ? <DueBadge due={due} complete={isComplete(task)} /> : null}<StatusBadge status={recordText(task, "priority") || "Normal"} /></div>
+      {statusActions}
+      <div className="task-drawer-content">
+        <section className="task-details-panel"><div className="task-panel-heading"><div><h3>Task details</h3><p>Owner, schedule, priority, and context.</p></div>{isAdmin ? <button className="button-secondary" type="button" onClick={() => onEdit(task)}>Edit details</button> : null}</div>
+          <dl className="drawer-fields task-details-fields"><div><dt>Client</dt><dd>{task.clientName || "—"}</dd></div><div><dt>Assignee</dt><dd>{task.workerName || task.assignee || "Unassigned"}</dd></div><div><dt>Start date</dt><dd>{recordText(task, "startDate") || "Not set"}</dd></div><div><dt>Due date</dt><dd>{due || "No deadline"}</dd></div><div><dt>Priority</dt><dd>{recordText(task, "priority") || "Normal"}</dd></div><div><dt>Task type</dt><dd>{recordText(task, "type") || "General"}</dd></div></dl>
+          <div className="task-description"><span>Description</span><p>{recordText(task, "notes") || "No task description provided."}</p></div>
+          {recordText(task, "changeReason") ? <div className="task-feedback"><strong>Requested changes</strong><p>{recordText(task, "changeReason")}</p></div> : null}
+          {task.data.needsAttention === true ? <div className="task-feedback task-concern-flag"><strong>Needs attention</strong><p>{String(task.data.attentionReason || "A teammate raised a concern.")}</p>{isAdmin ? <button className="button-secondary" type="button" disabled={busy} onClick={() => void crmAction({ action: "resolveConcern", id: task.id }).then(refreshCrm).catch((cause) => setError(cause instanceof Error ? cause.message : "The concern could not be resolved."))}>Resolve concern</button> : null}</div> : null}
+          {recordText(task, "completedOn") ? <div className="task-completed-note">Completed {recordText(task, "completedOn")}</div> : null}
+          {isClient && recordText(task, "status") === "In review" ? <div className="client-review-actions"><p>Review the submitted work and approve it or request a change.</p><button className="button-primary" type="button" disabled={busy} onClick={() => void moveStatus("Complete")}>Approve and complete</button><button className="button-secondary" type="button" disabled={busy} onClick={() => setShowChangeForm((value) => !value)}>Request changes</button>{showChangeForm ? <div className="inline-form"><label htmlFor="task-change-reason">What needs to change?</label><textarea id="task-change-reason" maxLength={2000} value={changeReason} onChange={(event) => setChangeReason(event.target.value)} /><button className="button-primary" type="button" disabled={!changeReason.trim() || busy} onClick={() => void moveStatus("In progress", changeReason.trim())}>Send request</button></div> : null}</div> : null}
+          {!isAdmin && !isClient ? <div className="task-team-note">Move work to <strong>In review</strong> when it is ready for client approval.</div> : null}
+          {state.user.role !== "owner" && state.user.role !== "admin" ? <button className="task-concern-button" type="button" onClick={() => setShowConcernForm((value) => !value)}><ShieldAlert aria-hidden="true" /> Raise a concern</button> : null}
+          {showConcernForm ? <div className="inline-form"><label htmlFor="task-concern-reason">What needs attention?</label><textarea id="task-concern-reason" maxLength={2000} value={concernReason} onChange={(event) => setConcernReason(event.target.value)} /><button className="button-secondary" type="button" disabled={!concernReason.trim() || busy} onClick={() => void raiseConcern()}>Send to workspace</button></div> : null}
+        </section>
+        <section className="task-conversation-panel"><div className="task-panel-heading"><div><h3>Conversation</h3><p>Keep client updates and internal notes in the right place.</p></div></div>
+          <div className="thread-tabs" role="tablist" aria-label="Conversation visibility"><button type="button" role="tab" aria-selected={activeVisibility === "client"} onClick={() => setVisibility("client")}>Client-visible</button>{!isClient ? <button type="button" role="tab" aria-selected={activeVisibility === "internal"} onClick={() => setVisibility("internal")}><LockKeyhole aria-hidden="true" /> Internal notes</button> : null}</div>
+          {thread?.unread ? <button className="new-messages-pill" type="button" onClick={() => void markRead()}>{thread.unread} new message{thread.unread === 1 ? "" : "s"} · Mark as read</button> : null}
+          <div className="task-messages" aria-live="polite" aria-busy={isLoading}>{isLoading && !thread ? <GrowizLoading kind="thread" layout="rows" /> : threadError ? <div className="inline-error" role="alert">{threadError.message}</div> : thread?.messages.length ? thread.messages.map((message) => <article className={`task-message ${message.role === "system" ? "is-system" : message.visibility === "internal" ? "is-internal" : ""}`} key={message.id}><div className="task-message-meta"><strong>{message.role === "system" ? "Workspace activity" : message.author}</strong><span>{message.role === "system" ? "Update" : message.role}</span><time>{new Date(message.created).toLocaleString()}</time></div><p>{message.body}</p></article>) : <EmptyState title="No messages yet" description="Start the conversation with a short update." />}</div>
+          {visibleAttachments.length ? <div className="task-attachments" aria-label="Shared files">{visibleAttachments.map((file) => {
+            const url = `/api/growiz/files?task=${encodeURIComponent(task.id)}&file=${encodeURIComponent(file.id)}`
+            return <a className="task-attachment" key={file.id} href={url} target="_blank" rel="noreferrer">{file.type.startsWith("image/") ? <img src={url} alt={`Attachment: ${file.name}`} loading="lazy" /> : <FileText aria-hidden="true" />}<span><strong>{file.name}</strong><small>{(file.size / 1024).toFixed(0)} KB</small></span></a>
+          })}</div> : null}
+          <div className="task-composer"><label className="sr-only" htmlFor="task-message-draft">Write a message</label><textarea id="task-message-draft" maxLength={4000} placeholder={activeVisibility === "internal" ? "Add an internal note" : "Write a client-visible update"} value={draft} onChange={(event) => setDraft(event.target.value)} /><div className="task-composer-actions"><label className="button-secondary attach-control"><Paperclip aria-hidden="true" /> Attach file<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain" disabled={busy} onChange={(event) => { void uploadFile(event.target.files?.[0]); event.currentTarget.value = "" }} /></label><button className="button-primary" type="button" disabled={!draft.trim() || busy} onClick={() => void sendMessage()}>{busy ? "Sending…" : "Send message"}</button></div></div>
+          {error ? <p className="inline-error" role="alert">{error}</p> : null}
+        </section>
+      </div>
+      <section className="task-activity-panel"><h3>Activity timeline</h3>{activities.length ? <ol className="activity-timeline">{[...activities].reverse().map((item, index) => <li key={item.id || `${item.created}-${index}`}><span className="timeline-dot" /><div><p>{item.text || "Task updated"}</p><small>{item.actor || "Workspace"} · {item.created ? new Date(item.created).toLocaleString() : ""}</small></div></li>)}</ol> : <p className="muted-copy">Task changes will appear here.</p>}</section>
+    </aside>
+  </div>
+}
+
+export function TasksPage({ state, onCreate, onEdit }: TasksPageProps) {
+  const [query, setQuery] = useState("")
+  const [status, setStatus] = useState("")
+  const [clientId, setClientId] = useState("")
+  const [assignee, setAssignee] = useState("")
+  const [priority, setPriority] = useState("")
+  const [dueFilter, setDueFilter] = useState("")
+  const [view, setView] = useState<"board" | "list" | "calendar" | "mine">("board")
+  const [groupBy, setGroupBy] = useState<"client" | "status">("client")
+  const [selectedId, setSelectedId] = useState("")
+  const [selectedTaskIds, setSelectedTaskIds] = useState<string[]>([])
+  const [bulkStatus, setBulkStatus] = useState("")
+  const [bulkAssignee, setBulkAssignee] = useState("")
+  const [bulkDueDate, setBulkDueDate] = useState("")
+  const [month, setMonth] = useState(() => { const today = new Date(); return new Date(today.getFullYear(), today.getMonth(), 1) })
+  const [error, setError] = useState("")
+  const isAdmin = state.user.role === "owner" || state.user.role === "admin"
+  const tasks = useMemo(() => state.records.filter((record) => record.kind === "task"), [state.records])
+  const clients = useMemo(() => state.records.filter((record) => record.kind === "client"), [state.records])
+  const activeMembers = useMemo(() => state.members.filter((member) => member.active && member.role === "team"), [state.members])
+  const selectedTask = tasks.find((task) => task.id === selectedId) || null
+  const overdue = tasks.filter((task) => !isComplete(task) && (daysUntil(dueDate(task)) ?? Infinity) < 0)
+  const filtered = useMemo(() => tasks.filter((task) => {
+    const date = dueDate(task)
+    const days = daysUntil(date)
+    const clientMatches = !clientId || task.client === clientId
+    const assigneeMatches = !assignee || task.assignee === assignee
+    const priorityMatches = !priority || recordText(task, "priority") === priority
+    const dueMatches = !dueFilter || (dueFilter === "overdue" ? days !== null && days < 0 && !isComplete(task) : dueFilter === "today" ? days === 0 && !isComplete(task) : dueFilter === "week" ? days !== null && days >= 0 && days <= 7 && !isComplete(task) : days === null)
+    const text = `${task.name} ${task.clientName || ""} ${task.workerName || task.assignee || ""} ${recordText(task, "notes")}`.toLowerCase()
+    return (!status || recordText(task, "status") === status) && clientMatches && assigneeMatches && priorityMatches && dueMatches && text.includes(query.trim().toLowerCase()) && (view !== "mine" || task.assignee === state.user.email)
+  }).sort(taskOrder), [assignee, clientId, dueFilter, priority, query, state.user.email, status, tasks, view])
+
+  useEffect(() => {
+    const pending = window.GROWIZ_TASK_TO_OPEN
+    if (!pending) return
+    window.GROWIZ_TASK_TO_OPEN = ""
+    if (tasks.some((task) => task.id === pending)) setSelectedId(pending)
+  }, [tasks])
+
+  async function moveTask(task: CrmRecord, nextStatus: string) {
+    if (nextStatus === "Complete" && !isAdmin) return
+    if (recordText(task, "status") === nextStatus) return
+    setError("")
+    try {
+      await crmAction({ id: task.id, version: task.version, name: task.name, assignee: task.assignee || "", data: { ...task.data, status: nextStatus } })
+      await refreshCrm()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The task status could not be updated.")
+    }
+  }
+
+  async function applyBulkUpdate(patch: (task: CrmRecord) => Record<string, unknown>, assigneeValue?: string) {
+    const selected = tasks.filter((task) => selectedTaskIds.includes(task.id))
+    if (!selected.length) return
+    setError("")
+    try {
+      await Promise.all(selected.map((task) => crmAction({
+        id: task.id,
+        version: task.version,
+        name: task.name,
+        assignee: assigneeValue ?? task.assignee ?? "",
+        data: { ...task.data, ...patch(task) },
+      })))
+      setSelectedTaskIds([])
+      await refreshCrm()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Some selected tasks could not be updated.")
+      await refreshCrm()
+    }
+  }
+
+  function toggleTaskSelection(taskId: string, selected: boolean) {
+    setSelectedTaskIds((current) => selected ? Array.from(new Set([...current, taskId])) : current.filter((id) => id !== taskId))
+  }
+
+  const columns: DataTableColumn<CrmRecord>[] = [
+    { key: "task", label: "Task", value: (task) => task.name, render: (task) => <span className="table-record-name"><strong>{task.name}</strong><small>{recordText(task, "type") || "General task"}</small></span> },
+    { key: "client", label: "Client", value: (task) => task.clientName || "", render: (task) => task.clientName || "—" },
+    { key: "assignee", label: "Assignee", value: (task) => task.workerName || task.assignee || "", render: (task) => task.workerName || task.assignee || "Unassigned" },
+    { key: "due", label: "Due", value: (task) => dueDate(task), render: (task) => <DueBadge due={dueDate(task)} complete={isComplete(task)} /> },
+    { key: "priority", label: "Priority", value: (task) => recordText(task, "priority"), render: (task) => <StatusBadge status={recordText(task, "priority") || "Normal"} /> },
+    { key: "status", label: "Status", value: (task) => recordText(task, "status"), render: (task) => <StatusBadge status={recordText(task, "status")} /> },
+  ]
+  const viewButtons = [{ id: "list", label: "List", icon: List }, { id: "board", label: "Board", icon: Clock3 }, { id: "calendar", label: "Calendar", icon: CalendarDays }, { id: "mine", label: "My tasks", icon: UserRound }] as const
+
+  const monthKey = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`
+  const agenda = view === "calendar" ? filtered.filter((task) => dueDate(task).startsWith(`${monthKey}-`)).sort((a, b) => dueDate(a).localeCompare(dueDate(b))) : []
+  const firstDay = new Date(month.getFullYear(), month.getMonth(), 1)
+  const calendarStart = new Date(firstDay)
+  calendarStart.setDate(firstDay.getDate() - firstDay.getDay())
+  const calendarDays = Array.from({ length: 42 }, (_, index) => { const date = new Date(calendarStart); date.setDate(calendarStart.getDate() + index); return date })
+
+  return <div className="overview-page workflow-page tasks-page">
+    <PageHeader eyebrow="GROWIZ MEDIA / DELIVERY" title="Tasks" description="Plan deadlines, move work through review, and keep client conversations together." actions={<button className="button-primary" type="button" onClick={onCreate}><Plus aria-hidden="true" /> New task</button>} />
+    <div className="stat-grid stat-grid-tasks"><StatCard label="Open tasks" value={tasks.filter((task) => !isComplete(task)).length} detail="Across your workspace" /><StatCard label="Overdue" value={overdue.length} detail="Sorted to the top" tone={overdue.length ? "danger" : "default"} /><StatCard label="Due this week" value={tasks.filter((task) => { const days = daysUntil(dueDate(task)); return !isComplete(task) && days !== null && days >= 0 && days <= 7 }).length} detail="Coming up next" tone="warning" /><StatCard label="In review" value={tasks.filter((task) => recordText(task, "status") === "In review").length} detail="Waiting for client feedback" /></div>
+    <section className="overview-panel workflow-panel">
+      <div className="workflow-panel-heading"><div><h2>Task workspace</h2><p>Filter by client, owner, priority, or deadline.</p></div><div className="view-toggle task-view-toggle" role="tablist" aria-label="Task view">{viewButtons.map(({ id, label, icon: Icon }) => <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}><Icon aria-hidden="true" />{label}</button>)}</div></div>
+      <div className="workflow-filters task-filters"><label className="filter-search"><Search aria-hidden="true" /><span className="sr-only">Search tasks</span><input type="search" aria-label="Search tasks" placeholder="Search tasks and notes" value={query} onChange={(event) => setQuery(event.target.value)} /></label><label className="filter-select"><span className="sr-only">Filter by status</span><select aria-label="Filter by status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{statuses.map((item) => <option key={item}>{item}</option>)}</select></label><label className="filter-select"><span className="sr-only">Filter by client</span><select aria-label="Filter by client" value={clientId} onChange={(event) => setClientId(event.target.value)}><option value="">All clients</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label><label className="filter-select"><span className="sr-only">Filter by assignee</span><select aria-label="Filter by assignee" value={assignee} onChange={(event) => setAssignee(event.target.value)}><option value="">All assignees</option>{activeMembers.map((member) => <option key={member.email} value={member.email}>{member.display_name || member.email}</option>)}</select></label><label className="filter-select"><span className="sr-only">Filter by priority</span><select aria-label="Filter by priority" value={priority} onChange={(event) => setPriority(event.target.value)}><option value="">All priorities</option>{priorities.map((item) => <option key={item}>{item}</option>)}</select></label><label className="filter-select"><span className="sr-only">Filter by deadline</span><select aria-label="Filter by deadline" value={dueFilter} onChange={(event) => setDueFilter(event.target.value)}><option value="">Any deadline</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="week">This week</option><option value="none">No deadline</option></select></label></div>
+      {selectedTaskIds.length > 0 ? <div className="task-bulk-bar"><strong>{selectedTaskIds.length} selected</strong><button className="button-secondary" type="button" onClick={() => setSelectedTaskIds(filtered.map((task) => task.id))}>Select visible</button>{isAdmin || state.user.role === "team" ? <><label><span className="sr-only">Change selected task status</span><select aria-label="Change selected task status" value={bulkStatus} onChange={(event) => setBulkStatus(event.target.value)}><option value="">Change status…</option>{statuses.filter((item) => isAdmin || item !== "Complete").map((item) => <option key={item}>{item}</option>)}</select></label><button className="button-secondary" type="button" disabled={!bulkStatus} onClick={() => void applyBulkUpdate(() => ({ status: bulkStatus })).then(() => setBulkStatus(""))}>Apply status</button><label><span className="sr-only">Change selected due date</span><input aria-label="Change selected due date" type="date" value={bulkDueDate} onChange={(event) => setBulkDueDate(event.target.value)} /></label><button className="button-secondary" type="button" disabled={!bulkDueDate} onClick={() => void applyBulkUpdate((task) => ({ dueDate: bulkDueDate, date: bulkDueDate }))}>Set due date</button></> : null}{isAdmin ? <><label><span className="sr-only">Reassign selected tasks</span><select aria-label="Reassign selected tasks" value={bulkAssignee} onChange={(event) => setBulkAssignee(event.target.value)}><option value="">Reassign to…</option><option value="__unassigned">Unassigned</option>{activeMembers.map((member) => <option key={member.email} value={member.email}>{member.display_name || member.email}</option>)}</select></label><button className="button-secondary" type="button" disabled={!bulkAssignee} onClick={() => void applyBulkUpdate(() => ({}), bulkAssignee === "__unassigned" ? "" : bulkAssignee).then(() => setBulkAssignee(""))}>Apply owner</button></> : null}<button className="bulk-clear" type="button" onClick={() => setSelectedTaskIds([])}>Clear</button></div> : null}
+      {error ? <p className="inline-error" role="alert">{error}</p> : null}
+      {view === "board" ? <div className="task-board" aria-label="Tasks by status">{statuses.map((stage) => {
+        const stageTasks = filtered.filter((task) => recordText(task, "status") === stage)
+        return <section className="task-board-column" key={stage} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); const task = tasks.find((record) => record.id === event.dataTransfer.getData("text/plain")); if (task) void moveTask(task, stage) }}><div className="task-board-heading"><h3>{stage}</h3><span>{stageTasks.length}</span></div><div className="task-board-list">{stageTasks.map((task) => <TaskCard key={task.id} task={task} onOpen={() => setSelectedId(task.id)} selected={selectedTaskIds.includes(task.id)} onSelect={isAdmin || state.user.role === "team" ? (selected) => toggleTaskSelection(task.id, selected) : undefined} onDragStart={isAdmin || state.user.role === "team" ? (event) => { event.dataTransfer.setData("text/plain", task.id); event.dataTransfer.effectAllowed = "move" } : undefined} />)}{stageTasks.length === 0 ? <div className="task-board-empty">No tasks in this stage</div> : null}</div></section>
+      })}</div> : null}
+      {view === "list" ? <><div className="task-group-toggle" role="group" aria-label="Group list by"><span>Group by</span><button type="button" aria-pressed={groupBy === "client"} onClick={() => setGroupBy("client")}>Client</button><button type="button" aria-pressed={groupBy === "status"} onClick={() => setGroupBy("status")}>Status</button></div>{filtered.length ? Array.from(new Map(filtered.map((task) => [groupBy === "client" ? task.client || "unassigned" : recordText(task, "status"), task.clientName || recordText(task, "status") || "Unassigned"])).entries()).map(([key, label]) => <section className="task-list-group" key={key}><div className="task-list-group-heading"><h3>{label}</h3><span>{filtered.filter((task) => (groupBy === "client" ? task.client || "unassigned" : recordText(task, "status")) === key).length}</span></div><DataTable columns={columns} rows={filtered.filter((task) => (groupBy === "client" ? task.client || "unassigned" : recordText(task, "status")) === key)} onRowClick={(task) => setSelectedId(task.id)} rowLabel={(task) => `Open task ${task.name}`} emptyTitle="No tasks" /></section>) : <EmptyState title="No tasks match these filters" description="Add a task or clear a filter." />}</> : null}
+      {view === "mine" ? filtered.length ? <div className="my-task-list">{filtered.map((task) => <TaskCard key={task.id} task={task} onOpen={() => setSelectedId(task.id)} selected={selectedTaskIds.includes(task.id)} onSelect={isAdmin || state.user.role === "team" ? (selected) => toggleTaskSelection(task.id, selected) : undefined} />)}</div> : <EmptyState title="No tasks assigned to you" description="Tasks assigned to your account will appear here." /> : null}
+      {view === "calendar" ? <div className="task-calendar"><div className="task-calendar-header"><div><h3>{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(month)}</h3><p>Tasks are placed on their due date.</p></div><div><button className="icon-button" type="button" aria-label="Previous month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() - 1, 1))}><ChevronLeft aria-hidden="true" /></button><button className="button-secondary" type="button" onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><button className="icon-button" type="button" aria-label="Next month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() + 1, 1))}><ChevronRight aria-hidden="true" /></button></div></div><div className="task-calendar-grid">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <div className="task-calendar-weekday" key={day}>{day}</div>)}{calendarDays.map((day) => { const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`; const dayTasks = filtered.filter((task) => dueDate(task) === key); return <div className={`task-calendar-day ${day.getMonth() !== month.getMonth() ? "is-outside" : ""}`} key={key}><span>{day.getDate()}</span>{dayTasks.slice(0, 3).map((task) => <button type="button" key={task.id} title={task.name} onClick={() => setSelectedId(task.id)}>{task.name}</button>)}{dayTasks.length > 3 ? <small>+{dayTasks.length - 3} more</small> : null}</div> })}</div><div className="task-agenda" aria-label="Tasks due this month">{agenda.length ? agenda.map((task) => <button type="button" className="button-secondary" key={task.id} onClick={() => setSelectedId(task.id)}><strong>{task.name}</strong><time dateTime={dueDate(task)}>{new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(`${dueDate(task)}T12:00:00`))}</time></button>) : <p>No tasks due this month.</p>}</div></div> : null}
+      {filtered.length === 0 && view === "board" ? <EmptyState title="No tasks match these filters" description="Add a task or change the selected filters." action={<button className="button-primary" type="button" onClick={onCreate}><Plus aria-hidden="true" /> New task</button>} /> : null}
+    </section>
+    {selectedTask ? <TaskDrawer task={selectedTask} state={state} onClose={() => setSelectedId("")} onEdit={(record) => { setSelectedId(""); onEdit(record) }} /> : null}
+  </div>
+}

@@ -1,0 +1,90 @@
+export type CrmRole = "owner" | "admin" | "team" | "client" | "finance" | string
+
+export type ThemeChoice = "light" | "dark" | "system"
+
+export type CrmUser = {
+  email: string
+  role: CrmRole
+  client?: string
+  display_name?: string | null
+  theme?: ThemeChoice | null
+}
+
+export type CrmRecord = {
+  id: string
+  kind: string
+  name: string
+  client?: string
+  clientName?: string
+  assignee?: string
+  workerName?: string
+  version?: number
+  data: Record<string, unknown>
+}
+
+export type CrmMember = {
+  email: string
+  role: CrmRole
+  client?: string
+  active?: boolean | number
+  display_name?: string | null
+  last_active?: number
+  pendingInvite?: boolean | number
+}
+
+export type CrmMeetingAction = { id: string; title: string; dueDate?: string; assignee?: string; taskId?: string }
+export type CrmMeeting = {
+  id: string
+  client_id: string
+  title: string
+  starts_at: string
+  link: string
+  attendees: string[]
+  agenda: string
+  notes: string
+  action_items: CrmMeetingAction[]
+  created_by: string
+  created_at: number
+  updated_at: number
+}
+export type CrmNotificationMessage = { id: string; task: string; taskName: string; clientName: string; body: string; created: number }
+export type NotificationPreferences = Record<string, boolean>
+
+export type CrmClientTeamAssignment = { client_id: string; member_email: string }
+
+export type BillingParty = {
+  name: string
+  address: string
+  email: string
+  phone: string
+  contact?: string
+  website?: string
+  taxId?: string
+}
+
+export type CrmState = {
+  user: CrmUser
+  businessProfile?: BillingParty
+  records: CrmRecord[]
+  members: CrmMember[]
+  assignments?: CrmClientTeamAssignment[]
+  meetings?: CrmMeeting[]
+  notificationMessages?: CrmNotificationMessage[]
+  notificationReadIds?: string[]
+  notificationPreferences?: NotificationPreferences
+  ledger?: Array<{
+    id: string
+    bank: string
+    direction: string
+    amount_cents: number
+    reason: string
+    date: string
+    bankName?: string
+  }>
+  passwordMode?: string
+}
+
+export function recordText(record: CrmRecord, key: string) {
+  const value = record.data[key]
+  return value === null || value === undefined ? "" : String(value)
+}

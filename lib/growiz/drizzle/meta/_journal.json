@@ -1,0 +1,17 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    { "idx": 0, "version": "6", "when": 1796083200000, "tag": "0000_workspace", "breakpoints": true },
+    { "idx": 1, "version": "6", "when": 1796112000000, "tag": "0001_collaboration", "breakpoints": true },
+    { "idx": 2, "version": "6", "when": 1796113000000, "tag": "0002_member_names", "breakpoints": true },
+    { "idx": 3, "version": "6", "when": 1796169600000, "tag": "0003_finance_ledger", "breakpoints": true },
+    { "idx": 4, "version": "6", "when": 1796256000000, "tag": "0004_task_visibility", "breakpoints": true },
+    { "idx": 5, "version": "6", "when": 1796259600000, "tag": "0005_client_team_assignments", "breakpoints": true },
+    { "idx": 6, "version": "6", "when": 1796263200000, "tag": "0006_productivity", "breakpoints": true },
+    { "idx": 7, "version": "6", "when": 1796349600000, "tag": "0007_email_notification_deliveries", "breakpoints": true },
+    { "idx": 8, "version": "6", "when": 1796436000000, "tag": "0008_workspace_password_iterations", "breakpoints": true },
+    { "idx": 9, "version": "6", "when": 1796439600000, "tag": "0009_invoice_business_profile", "breakpoints": true },
+    { "idx": 10, "version": "6", "when": 1796443200000, "tag": "0010_theme_and_record_indexes", "breakpoints": true }
+  ]
+}
