@@ -2271,3 +2271,15 @@ html:has(.login-page) { background: #F7F6FB; }
 .login-shell .login-footer { margin: 0; color: #6B6680; font-size: 14px; }
 .login-shell .login-footer strong { color: var(--foreground); font-weight: 600; }
 @media (max-width: 480px) { .login-shell { justify-content: flex-start; padding-block: clamp(40px, 12dvh, 88px) 32px; gap: 24px; } .login-shell > .login-card { padding: 28px 22px 30px; border-radius: 18px; } .login-shell .login-brand { inline-size: 184px; } }
+
+.asset-selection-actions .asset-danger-button, .asset-danger-button { display: inline-flex; align-items: center; gap: 5px; border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); color: var(--danger); }
+.asset-danger-button svg { width: 12px; height: 12px; }
+.asset-danger-button:hover { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+.asset-delete-copy { margin: 12px 0 0; color: var(--muted-foreground); font-size: 12px; line-height: 1.55; }
+.asset-delete-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; border-bottom: 0 !important; padding-bottom: 0 !important; }
+.asset-danger-solid { border-color: var(--danger); background: var(--danger); color: #fff; }
+.asset-danger-solid:hover { border-color: var(--danger); background: var(--danger); color: #fff; filter: brightness(0.92); }
+.asset-form-modal > .asset-delete-actions button { display: inline-flex; width: auto; height: 34px; align-items: center; justify-content: center; border: 1px solid var(--border); border-radius: 8px; background: var(--card); padding: 0 14px; color: var(--foreground); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.asset-form-modal > .asset-delete-actions button:hover { background: var(--muted); }
+.asset-form-modal > .asset-delete-actions button.asset-danger-solid { border-color: var(--danger); background: var(--danger); color: #fff; }
+.asset-form-modal > .asset-delete-actions button.asset-danger-solid:hover { background: var(--danger); filter: brightness(0.92); }

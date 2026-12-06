@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import Image from "next/image"
 import { RecordPager } from "./record-pager"
 import type { FormEvent } from "react"
-import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, FileText, Folder, FolderPlus, Image as ImageIcon, Link2, List, Search, Upload, Video, X } from "lucide-react"
-import { crmAction, refreshCrm } from "./client-api"
+import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, FileText, Folder, FolderPlus, Image as ImageIcon, Link2, List, Search, Trash2, Upload, Video, X } from "lucide-react"
+import { crmAction, refreshCrm, type CrmActionResult } from "./client-api"
 import { AssetDetailDrawer, assetFileHref, assetFiles, validateAssetFile, uploadAssetFile } from "./asset-detail-drawer"
 import { CrmRecord, CrmState, recordText } from "./types"
 import { EmptyState, PageHeader, StatusBadge } from "./design-system"
@@ -155,6 +155,7 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
   const [moveFolder, setMoveFolder] = useState("")
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [newFolderOpen, setNewFolderOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<{ type: "files"; ids: string[] } | { type: "folder"; name: string } | null>(null)
   const [newFolderName, setNewFolderName] = useState("")
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkKind, setLinkKind] = useState<"creative" | "asset">("creative")
@@ -371,6 +372,34 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
     }
   }
 
+  async function confirmDelete() {
+    if (!deleteTarget) return
+    setBusy(true)
+    setError("")
+    setMessage("")
+    try {
+      if (deleteTarget.type === "files") {
+        const result = await crmAction<CrmActionResult & { deleted?: number; filesNotRemoved?: number }>({ action: "deleteAssets", ids: deleteTarget.ids })
+        setSelectedIds((current) => current.filter((id) => !deleteTarget.ids.includes(id)))
+        setSelectedRecordId("")
+        setMessage(`Deleted ${result.deleted ?? deleteTarget.ids.length} item${(result.deleted ?? deleteTarget.ids.length) === 1 ? "" : "s"} permanently.${result.filesNotRemoved ? " Some stored files could not be removed from storage and will need cleanup." : ""}`)
+      } else if (currentClient) {
+        const result = await crmAction<CrmActionResult & { deleted?: number; filesNotRemoved?: number }>({ action: "deleteAssetFolder", id: currentClient.id, version: currentClient.version, name: deleteTarget.name })
+        setSelectedIds([])
+        setFolderName("")
+        setCampaignFolderId("")
+        setMessage(`Folder "${deleteTarget.name}" and ${result.deleted ?? 0} item${result.deleted === 1 ? "" : "s"} deleted permanently.`)
+      }
+      setDeleteTarget(null)
+      await refreshCrm()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The delete could not be completed.")
+      setDeleteTarget(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   function toggleSelected(id: string) {
     setSelectedIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])
   }
@@ -465,7 +494,9 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
               <button className="button-secondary" type="button" disabled={busy || !moveFolder} onClick={() => void moveSelected()}>Move</button>
               <button className="button-secondary" type="button" disabled={busy} onClick={() => setDownloadOpen((value) => !value)}>Download</button>
               <button className="button-secondary" type="button" disabled={busy} onClick={() => void archiveSelected()}>Archive</button>
+              {isAdmin ? <button className="button-secondary asset-danger-button" type="button" disabled={busy} onClick={() => setDeleteTarget({ type: "files", ids: selectedIds })}><Trash2 aria-hidden="true" /> Delete</button> : null}
             </> : null}
+            {isAdmin && !selectedCampaign && customFolders.some((name) => name.toLowerCase() === folderName.toLowerCase()) ? <button className="button-secondary asset-danger-button" type="button" disabled={busy} onClick={() => setDeleteTarget({ type: "folder", name: folderName })}><Trash2 aria-hidden="true" /> Delete folder</button> : null}
           </div></div>
           <div className="asset-items-toolbar"><label className="asset-select-all"><input type="checkbox" checked={currentFolderRecords.length > 0 && currentFolderRecords.every((record) => selectedIds.includes(record.id))} onChange={selectAllVisible} aria-label="Select all files in folder" /> Select all</label><span>File name · type · size · version · status · uploader · date · campaign</span></div>
           {downloadOpen && selectedIds.length ? <div className="asset-download-menu" role="region" aria-label="Selected download links"><div><strong>Download selected files</strong><button type="button" aria-label="Close download list" onClick={() => setDownloadOpen(false)}><X aria-hidden="true" /></button></div>{clientRecords.filter((record) => selectedIds.includes(record.id)).map((record) => { const url = detailUrl(record); return url ? <a key={record.id} href={url} download={latestFile(record)?.name || record.name} target={safeHttps(recordText(record, "url")) ? "_blank" : undefined} rel={safeHttps(recordText(record, "url")) ? "noopener noreferrer" : undefined}>{record.name}<ArrowUpRight aria-hidden="true" /></a> : <span key={record.id}>{record.name} · no file attached</span> })}</div> : null}
@@ -484,6 +515,7 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
         </section> : null}
       </> : null}
       {newFolderOpen ? <div className="asset-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setNewFolderOpen(false) }}><section className="asset-form-modal" role="dialog" aria-modal="true" aria-labelledby="new-folder-title"><div><h2 id="new-folder-title">Create a folder</h2><button type="button" aria-label="Close folder form" onClick={() => setNewFolderOpen(false)}><X aria-hidden="true" /></button></div><form onSubmit={(event) => void createFolder(event)}><label htmlFor="new-folder-name">Folder name<input id="new-folder-name" required minLength={2} maxLength={60} value={newFolderName} onChange={(event) => setNewFolderName(event.target.value)} placeholder="e.g. Seasonal campaigns" /></label><p>Custom folders are saved to this client library.</p><button className="button-primary" type="submit" disabled={busy}>{busy ? "Creating…" : "Create folder"}</button></form></section></div> : null}
+      {deleteTarget ? <div className="asset-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setDeleteTarget(null) }}><section className="asset-form-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-assets-title" aria-describedby="delete-assets-text"><div><h2 id="delete-assets-title">{deleteTarget.type === "folder" ? `Delete folder “${deleteTarget.name}”?` : `Delete ${deleteTarget.ids.length} item${deleteTarget.ids.length === 1 ? "" : "s"} permanently?`}</h2><button type="button" aria-label="Close" disabled={busy} onClick={() => setDeleteTarget(null)}><X aria-hidden="true" /></button></div><p id="delete-assets-text" className="asset-delete-copy">{deleteTarget.type === "folder" ? "This removes the folder and every file inside it from the CRM database and from file storage." : "The selected items are removed from the CRM database and their files are removed from storage."} This cannot be undone and clients will lose access immediately.</p><div className="asset-delete-actions"><button className="button-secondary" type="button" disabled={busy} onClick={() => setDeleteTarget(null)}>Cancel</button><button className="button-secondary asset-danger-solid" type="button" disabled={busy} onClick={() => void confirmDelete()}>{busy ? "Deleting…" : "Delete permanently"}</button></div></section></div> : null}
       {linkOpen && currentClient ? <div className="asset-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLinkOpen(false) }}><section className="asset-form-modal" role="dialog" aria-modal="true" aria-labelledby="external-link-title"><div><h2 id="external-link-title">Add an HTTPS link</h2><button type="button" aria-label="Close link form" onClick={() => setLinkOpen(false)}><X aria-hidden="true" /></button></div><form onSubmit={(event) => void saveExternalLink(event)}><label htmlFor="link-name">File name<input id="link-name" required maxLength={180} value={linkName} onChange={(event) => setLinkName(event.target.value)} placeholder="Northstar logo" /></label><label htmlFor="link-url">HTTPS URL<input id="link-url" type="url" required value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} placeholder="https://example.com/file.png" /></label><label htmlFor="link-kind">Type<select id="link-kind" value={linkKind} onChange={(event) => setLinkKind(event.target.value as "creative" | "asset")}><option value="creative">Creative</option><option value="asset">Business asset</option></select></label>{linkKind === "creative" ? <label htmlFor="link-campaign">Campaign<select id="link-campaign" value={linkCampaignId} onChange={(event) => setLinkCampaignId(event.target.value)}><option value="">No campaign</option>{campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label> : null}<p>External links must use HTTPS. Links appear alongside uploaded files in the same library.</p><button className="button-primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Add link"}</button></form></section></div> : null}
       {selectedRecord ? <AssetDetailDrawer key={selectedRecord.id} record={selectedRecord} state={state} onClose={() => setSelectedRecordId("")} onEdit={(record) => { setSelectedRecordId(""); onEdit(record) }} mockPreview={getLocalPreview(selectedRecord.id, mockPreviews, selectedRecord)} /> : null}
     </div>
