@@ -72,6 +72,7 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
   const [direction, setDirection] = useState("")
   const [confirming, setConfirming] = useState("")
   const [error, setError] = useState("")
+  const [statusBusy, setStatusBusy] = useState("")
 
   const isInRange = (date: string) => (!from || date >= from) && (!to || date <= to)
   const matching = (text: string) => !search || text.toLowerCase().includes(search.trim().toLowerCase())
@@ -102,6 +103,24 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
     const reports = Array.isArray(dataOf(invoice).paymentReports) ? dataOf(invoice).paymentReports as PaymentReport[] : []
     return reports.filter((report) => report.status === "pending" && report.id).map((report) => ({ invoice, report }))
   })
+
+  async function changeInvoiceStatus(invoice: CrmRecord, next: string) {
+    const number = invoiceNumber(invoice, model.invoices)
+    const message = next === "Paid" ? `Mark ${number} as paid? The full remaining balance is recorded as received in the invoice's receiving bank, and the client sees it as paid.` : next === "Void" ? `Void ${number}? Posted payments cannot be voided.` : `Reopen ${number} as pending?`
+    if (!window.confirm(message)) return
+    setStatusBusy(invoice.id)
+    setError("")
+    try {
+      if (next === "Paid") await crmAction({ action: "settleInvoice", id: invoice.id, version: invoice.version })
+      else await crmAction({ id: invoice.id, version: invoice.version, kind: "invoice", name: invoice.name, client: invoice.client, data: { ...dataOf(invoice), status: next } })
+      await refreshCrm()
+    } catch (cause) {
+      if (cause instanceof CrmActionError && cause.status === 409) await refreshCrm().catch(() => {})
+      setError(cause instanceof Error ? cause.message : "The invoice status could not be updated.")
+    } finally {
+      setStatusBusy("")
+    }
+  }
 
   async function confirmReport(invoice: CrmRecord, report: PaymentReport) {
     if (!report.id) return
@@ -260,10 +279,11 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
         <FilterSelect label="Client" value={clientId} onChange={setClientId} options={[["", "All clients"], ...model.clients.map((client) => [client.id, client.name] as [string, string])]} />
         <DateFilter label="From" value={from} onChange={setFrom} /><DateFilter label="To" value={to} onChange={setTo} />
       </SearchFilter>
+      {error ? <p className="finance-inline-error" role="alert">{error}</p> : null}
       <RecordPager key={JSON.stringify([search, status, clientId, from, to])} records={visibleInvoices}>{(page) => <FinanceTable minWidth={920}><thead><tr>{["Invoice", "Client", "Issue date", "Due date", "Amount", "Paid", "Balance", "Status", "PDF"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
         {page.length ? page.map((invoice) => {
           const label = styledInvoiceStatus(invoice, model.invoicePaid(invoice))
-          return <tr key={invoice.id}><td><button className="finance-table-primary" type="button" onClick={() => onOpenInvoice(invoice)}>{invoiceNumber(invoice, model.invoices)}<small>{invoice.name}</small></button></td><td>{model.clientName(invoice)}</td><td>{dateLabel(dataOf(invoice).date)}</td><td>{dateLabel(dataOf(invoice).due)}</td><td>{cash(dataOf(invoice).amount, model.currencyForInvoice(invoice))}</td><td>{cash(model.invoicePaid(invoice), model.currencyForInvoice(invoice))}</td><td>{cash(model.invoiceDue(invoice), model.currencyForInvoice(invoice))}</td><td><span className="invoice-paper-status" data-status={label}>{label}</span></td><td><button className="button-secondary" type="button" aria-label={`Download PDF for ${invoiceNumber(invoice, model.invoices)}`} onClick={() => void downloadInvoiceRow(invoice)}>Download</button></td></tr>
+          return <tr key={invoice.id}><td><button className="finance-table-primary" type="button" onClick={() => onOpenInvoice(invoice)}>{invoiceNumber(invoice, model.invoices)}<small>{invoice.name}</small></button></td><td>{model.clientName(invoice)}</td><td>{dateLabel(dataOf(invoice).date)}</td><td>{dateLabel(dataOf(invoice).due)}</td><td>{cash(dataOf(invoice).amount, model.currencyForInvoice(invoice))}</td><td>{cash(model.invoicePaid(invoice), model.currencyForInvoice(invoice))}</td><td>{cash(model.invoiceDue(invoice), model.currencyForInvoice(invoice))}</td><td>{dataOf(invoice).status === "Draft" ? <span className="invoice-paper-status" data-status={label}>{label}</span> : <select className="invoice-status-select" data-status={label} aria-label={`Status for ${invoiceNumber(invoice, model.invoices)}`} disabled={statusBusy === invoice.id || label === "PAID"} value={label} onChange={(event) => void changeInvoiceStatus(invoice, event.target.value)}><option value={label} disabled>{label}</option>{label === "VOID" ? <option value="Pending">Pending</option> : <><option value="Paid">Paid</option><option value="Void">Void</option></>}</select>}</td><td><button className="button-secondary" type="button" aria-label={`Download PDF for ${invoiceNumber(invoice, model.invoices)}`} onClick={() => void downloadInvoiceRow(invoice)}>Download</button></td></tr>
         }) : <tr><td colSpan={9}><p className="finance-empty">{model.invoices.length ? "No invoices match these filters." : "No invoices yet. Create an invoice to start tracking client billing."}</p></td></tr>}
       </tbody></FinanceTable>}</RecordPager>
     </section>

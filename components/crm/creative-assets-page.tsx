@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import Image from "next/image"
 import { RecordPager } from "./record-pager"
 import type { FormEvent } from "react"
-import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, FileText, Folder, FolderPlus, Image as ImageIcon, Link2, List, Search, Trash2, Upload, Video, X } from "lucide-react"
+import { ArrowLeft, ArrowUpRight, BriefcaseBusiness, FileText, Folder, FolderPlus, Image as ImageIcon, Link2, List, Download, Search, Trash2, Upload, Video, X } from "lucide-react"
 import { crmAction, refreshCrm, type CrmActionResult } from "./client-api"
 import { AssetDetailDrawer, assetFileHref, assetFiles, validateAssetFile, uploadAssetFile } from "./asset-detail-drawer"
 import { CrmRecord, CrmState, recordText } from "./types"
@@ -155,7 +155,8 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
   const [moveFolder, setMoveFolder] = useState("")
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [newFolderOpen, setNewFolderOpen] = useState(false)
-  const [deleteTarget, setDeleteTarget] = useState<{ type: "files"; ids: string[] } | { type: "folder"; name: string } | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<{ type: "files"; ids: string[] } | { type: "folder"; names: string[] } | null>(null)
+  const [selectedFolderNames, setSelectedFolderNames] = useState<string[]>([])
   const [newFolderName, setNewFolderName] = useState("")
   const [linkOpen, setLinkOpen] = useState(false)
   const [linkKind, setLinkKind] = useState<"creative" | "asset">("creative")
@@ -184,7 +185,8 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
   const selectedCampaign = campaigns.find((campaign) => campaign.id === campaignFolderId) || null
   const selectedFolder = defaultFolders.find((folder) => folder.name === folderName) || { name: folderName, kind: "custom" as const, description: "Custom client folder" }
   const customFolders = Array.isArray(currentClient?.data.assetFolders) ? (currentClient.data.assetFolders as string[]).filter((name) => typeof name === "string") : []
-  const folderEntries = [...defaultFolders, ...customFolders.filter((name) => !defaultFolders.some((folder) => folder.name.toLowerCase() === name.toLowerCase())).map((name) => ({ name, kind: "custom" as const, description: "Custom client folder" }))]
+  const hiddenFolderNames = Array.isArray(currentClient?.data.hiddenFolders) ? (currentClient.data.hiddenFolders as string[]).filter((name) => typeof name === "string").map((name) => name.toLowerCase()) : []
+  const folderEntries = [...defaultFolders.filter((folder) => !hiddenFolderNames.includes(folder.name.toLowerCase()) || clientRecords.some((record) => matchesFolder(record, folder))), ...customFolders.filter((name) => !defaultFolders.some((folder) => folder.name.toLowerCase() === name.toLowerCase())).map((name) => ({ name, kind: "custom" as const, description: "Custom client folder" }))]
   const filteredRecords = clientRecords.filter((record) => matchesTab(record, activeTab))
   const currentFolderRecords = filteredRecords.filter((record) => matchesFolder(record, selectedFolder) && (!campaignFolderId || recordText(record, "campaign") === campaignFolderId))
   const selectedRecord = clientRecords.find((record) => record.id === selectedRecordId) || null
@@ -352,26 +354,6 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
     }
   }
 
-  async function archiveSelected() {
-    if (!selectedIds.length) return
-    setBusy(true)
-    setError("")
-    setMessage("")
-    try {
-      for (const id of selectedIds) {
-        const record = clientRecords.find((item) => item.id === id)
-        if (record) await crmAction({ id: record.id, version: record.version, kind: record.kind, name: record.name, client: record.client, assignee: record.assignee || "", data: { ...record.data, status: "Archived" } })
-      }
-      await refreshCrm()
-      setSelectedIds([])
-      setMessage("Selected items archived.")
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The selected items could not be archived.")
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function confirmDelete() {
     if (!deleteTarget) return
     setBusy(true)
@@ -384,11 +366,12 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
         setSelectedRecordId("")
         setMessage(`Deleted ${result.deleted ?? deleteTarget.ids.length} item${(result.deleted ?? deleteTarget.ids.length) === 1 ? "" : "s"} permanently.${result.filesNotRemoved ? " Some stored files could not be removed from storage and will need cleanup." : ""}`)
       } else if (currentClient) {
-        const result = await crmAction<CrmActionResult & { deleted?: number; filesNotRemoved?: number }>({ action: "deleteAssetFolder", id: currentClient.id, version: currentClient.version, name: deleteTarget.name })
+        const result = await crmAction<CrmActionResult & { deleted?: number; filesNotRemoved?: number }>({ action: "deleteAssetFolder", id: currentClient.id, version: currentClient.version, names: deleteTarget.names })
         setSelectedIds([])
         setFolderName("")
         setCampaignFolderId("")
-        setMessage(`Folder "${deleteTarget.name}" and ${result.deleted ?? 0} item${result.deleted === 1 ? "" : "s"} deleted permanently.`)
+        setSelectedFolderNames([])
+        setMessage(`${deleteTarget.names.length} folder${deleteTarget.names.length === 1 ? "" : "s"} and ${result.deleted ?? 0} item${result.deleted === 1 ? "" : "s"} deleted permanently.`)
       }
       setDeleteTarget(null)
       await refreshCrm()
@@ -472,11 +455,11 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
           {tabs.map((name) => <button key={name} type="button" role="tab" aria-selected={activeTab === name} onClick={() => setActiveTab(name)}>{name}{name === "Pending approval" ? <span>{pendingCount}</span> : null}</button>)}
         </div>
         {!folderName ? <section className="overview-panel asset-folder-panel">
-          <div className="overview-panel-heading"><div><h2>{currentClient.name} folders</h2><p>Choose a folder to browse files, links, and reviews.</p></div><span className="asset-client-count">{clientRecords.length} items</span></div>
+          <div className="overview-panel-heading"><div><h2>{currentClient.name} folders</h2><p>Choose a folder to browse files, links, and reviews.</p></div><div className="asset-selection-actions">{isAdmin && selectedFolderNames.length ? <><span>{selectedFolderNames.length} selected</span><button className="button-secondary asset-danger-button" type="button" disabled={busy} onClick={() => setDeleteTarget({ type: "folder", names: selectedFolderNames })}><Trash2 aria-hidden="true" /> Delete</button></> : null}<span className="asset-client-count">{clientRecords.length} items</span></div></div>
           {folderCards.length ? <div className={`asset-folder-grid ${view === "list" ? "is-list" : ""}`}>{folderCards.map((folder) => {
             const count = folderCount(folder)
             const Icon = folder.kind === "asset" ? BriefcaseBusiness : folder.kind === "campaign" || folder.kind === "custom" ? Folder : folder.kind === "document" ? FileText : folder.kind === "video" ? Video : ImageIcon
-            return <button className="asset-folder-card" key={folder.name} type="button" onClick={() => openFolder(folder)}><span className="asset-folder-icon"><Icon aria-hidden="true" /></span><span className="asset-folder-copy"><strong>{folder.name}</strong><small>{folder.description}</small></span><span className="asset-folder-item-count">{count} item{count === 1 ? "" : "s"}</span></button>
+            return <div className={`asset-folder-wrap ${selectedFolderNames.includes(folder.name) ? "is-selected" : ""}`} key={folder.name}>{isAdmin ? <label className="asset-folder-select"><input type="checkbox" checked={selectedFolderNames.includes(folder.name)} onChange={() => setSelectedFolderNames((current) => current.includes(folder.name) ? current.filter((item) => item !== folder.name) : [...current, folder.name])} aria-label={`Select folder ${folder.name}`} /></label> : null}<button className="asset-folder-card" type="button" onClick={() => openFolder(folder)}><span className="asset-folder-icon"><Icon aria-hidden="true" /></span><span className="asset-folder-copy"><strong>{folder.name}</strong><small>{folder.description}</small></span><span className="asset-folder-item-count">{count} item{count === 1 ? "" : "s"}</span></button></div>
           })}</div> : <EmptyState title="No folders match this tab" description="Switch to All or adjust the selected library filter." />}
         </section> : null}
         {inCampaignSubfolders ? <section className="overview-panel asset-folder-panel">
@@ -493,13 +476,12 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
               <label className="filter-select"><span className="sr-only">Destination folder</span><select aria-label="Move selected items to folder" value={moveFolder} onChange={(event) => setMoveFolder(event.target.value)}><option value="">Move to…</option>{folderEntries.filter((folder) => folder.name !== folderName).map((folder) => <option key={folder.name} value={folder.name}>{folder.name}</option>)}</select></label>
               <button className="button-secondary" type="button" disabled={busy || !moveFolder} onClick={() => void moveSelected()}>Move</button>
               <button className="button-secondary" type="button" disabled={busy} onClick={() => setDownloadOpen((value) => !value)}>Download</button>
-              <button className="button-secondary" type="button" disabled={busy} onClick={() => void archiveSelected()}>Archive</button>
               {isAdmin ? <button className="button-secondary asset-danger-button" type="button" disabled={busy} onClick={() => setDeleteTarget({ type: "files", ids: selectedIds })}><Trash2 aria-hidden="true" /> Delete</button> : null}
             </> : null}
-            {isAdmin && !selectedCampaign && customFolders.some((name) => name.toLowerCase() === folderName.toLowerCase()) ? <button className="button-secondary asset-danger-button" type="button" disabled={busy} onClick={() => setDeleteTarget({ type: "folder", name: folderName })}><Trash2 aria-hidden="true" /> Delete folder</button> : null}
+            {isAdmin && !selectedCampaign ? <button className="button-secondary asset-danger-button" type="button" disabled={busy} onClick={() => setDeleteTarget({ type: "folder", names: [folderName] })}><Trash2 aria-hidden="true" /> Delete folder</button> : null}
           </div></div>
           <div className="asset-items-toolbar"><label className="asset-select-all"><input type="checkbox" checked={currentFolderRecords.length > 0 && currentFolderRecords.every((record) => selectedIds.includes(record.id))} onChange={selectAllVisible} aria-label="Select all files in folder" /> Select all</label><span>File name · type · size · version · status · uploader · date · campaign</span></div>
-          {downloadOpen && selectedIds.length ? <div className="asset-download-menu" role="region" aria-label="Selected download links"><div><strong>Download selected files</strong><button type="button" aria-label="Close download list" onClick={() => setDownloadOpen(false)}><X aria-hidden="true" /></button></div>{clientRecords.filter((record) => selectedIds.includes(record.id)).map((record) => { const url = detailUrl(record); return url ? <a key={record.id} href={url} download={latestFile(record)?.name || record.name} target={safeHttps(recordText(record, "url")) ? "_blank" : undefined} rel={safeHttps(recordText(record, "url")) ? "noopener noreferrer" : undefined}>{record.name}<ArrowUpRight aria-hidden="true" /></a> : <span key={record.id}>{record.name} · no file attached</span> })}</div> : null}
+          {downloadOpen && selectedIds.length ? <div className="asset-download-menu" role="region" aria-label="Selected download links"><div><strong>Download selected files</strong><button type="button" aria-label="Close download list" onClick={() => setDownloadOpen(false)}><X aria-hidden="true" /></button></div>{clientRecords.filter((record) => selectedIds.includes(record.id)).map((record) => { const url = detailUrl(record); return url ? <a key={record.id} href={url} download={latestFile(record)?.name || record.name} target={safeHttps(recordText(record, "url")) ? "_blank" : undefined} rel={safeHttps(recordText(record, "url")) ? "noopener noreferrer" : undefined}><span className="asset-download-name">{record.name}</span><span className="button-primary asset-download-button"><Download aria-hidden="true" /> Download</span></a> : <span key={record.id}>{record.name} · no file attached</span> })}</div> : null}
           {currentFolderRecords.length ? <RecordPager key={`${currentClient.id}:${folderName}:${campaignFolderId}:${activeTab}`} records={currentFolderRecords}>{(page) => <div className={`asset-item-grid ${view === "list" ? "is-list" : ""}`}>{page.map((record) => {
             const file = latestFile(record)
             const campaign = campaigns.find((item) => item.id === recordText(record, "campaign"))
@@ -515,7 +497,7 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
         </section> : null}
       </> : null}
       {newFolderOpen ? <div className="asset-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setNewFolderOpen(false) }}><section className="asset-form-modal" role="dialog" aria-modal="true" aria-labelledby="new-folder-title"><div><h2 id="new-folder-title">Create a folder</h2><button type="button" aria-label="Close folder form" onClick={() => setNewFolderOpen(false)}><X aria-hidden="true" /></button></div><form onSubmit={(event) => void createFolder(event)}><label htmlFor="new-folder-name">Folder name<input id="new-folder-name" required minLength={2} maxLength={60} value={newFolderName} onChange={(event) => setNewFolderName(event.target.value)} placeholder="e.g. Seasonal campaigns" /></label><p>Custom folders are saved to this client library.</p><button className="button-primary" type="submit" disabled={busy}>{busy ? "Creating…" : "Create folder"}</button></form></section></div> : null}
-      {deleteTarget ? <div className="asset-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setDeleteTarget(null) }}><section className="asset-form-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-assets-title" aria-describedby="delete-assets-text"><div><h2 id="delete-assets-title">{deleteTarget.type === "folder" ? `Delete folder “${deleteTarget.name}”?` : `Delete ${deleteTarget.ids.length} item${deleteTarget.ids.length === 1 ? "" : "s"} permanently?`}</h2><button type="button" aria-label="Close" disabled={busy} onClick={() => setDeleteTarget(null)}><X aria-hidden="true" /></button></div><p id="delete-assets-text" className="asset-delete-copy">{deleteTarget.type === "folder" ? "This removes the folder and every file inside it from the CRM database and from file storage." : "The selected items are removed from the CRM database and their files are removed from storage."} This cannot be undone and clients will lose access immediately.</p><div className="asset-delete-actions"><button className="button-secondary" type="button" disabled={busy} onClick={() => setDeleteTarget(null)}>Cancel</button><button className="button-secondary asset-danger-solid" type="button" disabled={busy} onClick={() => void confirmDelete()}>{busy ? "Deleting…" : "Delete permanently"}</button></div></section></div> : null}
+      {deleteTarget ? <div className="asset-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setDeleteTarget(null) }}><section className="asset-form-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-assets-title" aria-describedby="delete-assets-text"><div><h2 id="delete-assets-title">{deleteTarget.type === "folder" ? `Delete ${deleteTarget.names.length === 1 ? `folder “${deleteTarget.names[0]}”` : `${deleteTarget.names.length} folders`}?` : `Delete ${deleteTarget.ids.length} item${deleteTarget.ids.length === 1 ? "" : "s"} permanently?`}</h2><button type="button" aria-label="Close" disabled={busy} onClick={() => setDeleteTarget(null)}><X aria-hidden="true" /></button></div><p id="delete-assets-text" className="asset-delete-copy">{deleteTarget.type === "folder" ? "This removes the selected folder(s) and every file inside from the CRM database and from file storage." : "The selected items are removed from the CRM database and their files are removed from storage."} This cannot be undone and clients will lose access immediately.</p><div className="asset-delete-actions"><button className="button-secondary" type="button" disabled={busy} onClick={() => setDeleteTarget(null)}>Cancel</button><button className="button-secondary asset-danger-solid" type="button" disabled={busy} onClick={() => void confirmDelete()}>{busy ? "Deleting…" : "Delete permanently"}</button></div></section></div> : null}
       {linkOpen && currentClient ? <div className="asset-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLinkOpen(false) }}><section className="asset-form-modal" role="dialog" aria-modal="true" aria-labelledby="external-link-title"><div><h2 id="external-link-title">Add an HTTPS link</h2><button type="button" aria-label="Close link form" onClick={() => setLinkOpen(false)}><X aria-hidden="true" /></button></div><form onSubmit={(event) => void saveExternalLink(event)}><label htmlFor="link-name">File name<input id="link-name" required maxLength={180} value={linkName} onChange={(event) => setLinkName(event.target.value)} placeholder="Northstar logo" /></label><label htmlFor="link-url">HTTPS URL<input id="link-url" type="url" required value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} placeholder="https://example.com/file.png" /></label><label htmlFor="link-kind">Type<select id="link-kind" value={linkKind} onChange={(event) => setLinkKind(event.target.value as "creative" | "asset")}><option value="creative">Creative</option><option value="asset">Business asset</option></select></label>{linkKind === "creative" ? <label htmlFor="link-campaign">Campaign<select id="link-campaign" value={linkCampaignId} onChange={(event) => setLinkCampaignId(event.target.value)}><option value="">No campaign</option>{campaigns.map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label> : null}<p>External links must use HTTPS. Links appear alongside uploaded files in the same library.</p><button className="button-primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Add link"}</button></form></section></div> : null}
       {selectedRecord ? <AssetDetailDrawer key={selectedRecord.id} record={selectedRecord} state={state} onClose={() => setSelectedRecordId("")} onEdit={(record) => { setSelectedRecordId(""); onEdit(record) }} mockPreview={getLocalPreview(selectedRecord.id, mockPreviews, selectedRecord)} /> : null}
     </div>

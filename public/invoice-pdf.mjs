@@ -5,7 +5,7 @@
 export const AGENCY_PROFILE = {
   name: 'Growiz Media',
   address: '',
-  email: '',
+  email: 'growizmedia@gmail.com',
   phone: '',
   website: '',
   taxId: '',
@@ -199,10 +199,7 @@ export function invoiceDocument(jsPDF, logo, invoice, client = {}, paid = 0, age
   for (let p = 1; p <= pages; p++) {
     doc.setPage(p); doc.setDrawColor(C.line); doc.setLineWidth(0.2); doc.line(L, 284, R, 284)
     font(8, false, C.muted)
-    doc.text('Thank you for your business.', L, 289.5)
-    const contact = [from.email, from.website, from.phone].filter(Boolean).join('   ·   ')
-    if (contact) doc.text(contact, 105, 289.5, { align: 'center' })
-    doc.text(pages > 1 ? `${p} / ${pages}` : String(from.name || ''), R, 289.5, { align: 'right' })
+    doc.text('growizmedia.com', 105, 289.5, { align: 'center' })
   }
   return doc
 }

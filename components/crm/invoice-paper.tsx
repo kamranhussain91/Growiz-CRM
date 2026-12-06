@@ -40,6 +40,6 @@ export function InvoicePaper({ invoice, paid, agency, draft = false }: { invoice
       </section> : null}
       {invoice.data.notes ? <section className="invoice-paper-notes"><h3>Notes</h3><p>{String(invoice.data.notes)}</p></section> : null}
     </div> : null}
-    <footer className="invoice-paper-footer"><span>Thank you for your business.</span>{[view.from.email, view.from.website, view.from.phone].some(Boolean) ? <span>{[view.from.email, view.from.website, view.from.phone].filter(Boolean).join(" · ")}</span> : null}<span>{view.from.name}</span></footer>
+    <footer className="invoice-paper-footer"><span>growizmedia.com</span></footer>
   </article>
 }

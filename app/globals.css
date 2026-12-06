@@ -2283,3 +2283,24 @@ html:has(.login-page) { background: #F7F6FB; }
 .asset-form-modal > .asset-delete-actions button:hover { background: var(--muted); }
 .asset-form-modal > .asset-delete-actions button.asset-danger-solid { border-color: var(--danger); background: var(--danger); color: #fff; }
 .asset-form-modal > .asset-delete-actions button.asset-danger-solid:hover { background: var(--danger); filter: brightness(0.92); }
+
+.asset-download-menu > a { color: var(--foreground); }
+.asset-download-menu > a .asset-download-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; }
+.asset-download-menu > a .asset-download-button { min-height: 30px; flex: none; padding: 0 12px; font-size: 11px; color: #fff; }
+.asset-download-menu > a:hover .asset-download-button { background: #5330BC; }
+.asset-download-menu > a .asset-download-button svg { width: 13px; height: 13px; }
+.asset-folder-wrap { position: relative; min-width: 0; }
+.asset-folder-wrap .asset-folder-card { width: 100%; height: 100%; }
+.asset-folder-wrap.is-selected .asset-folder-card { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.asset-folder-select { position: absolute; top: 8px; right: 8px; z-index: 2; display: grid; width: 24px; height: 24px; place-items: center; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.asset-folder-select input { width: 14px; height: 14px; accent-color: #6340D3; }
+.asset-folder-panel .overview-panel-heading .asset-selection-actions { margin-left: auto; }
+
+.invoice-status-select { min-height: 30px; max-width: 150px; border: 1px solid var(--border); border-radius: 99px; background: var(--invoice-tint, #F5F2FD); padding: 0 26px 0 10px; color: var(--invoice-purple-dark, #4B2FA8); font-size: 11px; font-weight: 700; cursor: pointer; }
+.invoice-status-select[data-status="OVERDUE"] { background: var(--danger-bg); color: var(--danger); }
+.invoice-status-select[data-status="VOID"] { background: var(--muted); color: var(--muted-foreground); }
+.invoice-status-select:disabled { cursor: default; opacity: 0.85; }
+
+.invoice-paper-footer { justify-content: center; text-align: center; }
+.asset-folder-wrap .asset-folder-card { padding-right: 44px; }
+.invoice-status-select { max-width: none; }
