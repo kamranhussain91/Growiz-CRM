@@ -98,12 +98,12 @@ export function invoiceDocument(jsPDF, logo, invoice, client = {}, paid = 0, age
     doc.text(statusText, R - pillW / 2, y + 8.7, { align: 'center' })
     return y + 15
   }
-  function party(x, width, label, p, y) {
+  function party(x, width, label, p, y, hideWebsite = false) {
     font(7.5, true, C.brand); doc.text(label, x, y)
     let yy = y + 5.5
     font(11.5, true, C.ink); for (const line of wrap(p.name, width)) { doc.text(line, x, yy); yy += 5.2 }
     font(9, false, C.body)
-    const rows = [p.contact ? `Attn: ${p.contact}` : '', p.email, p.phone, p.address, p.website, p.taxId ? `Tax ID: ${p.taxId}` : '']
+    const rows = [p.contact ? `Attn: ${p.contact}` : '', p.email, p.phone, p.address, hideWebsite ? '' : p.website, p.taxId ? `Tax ID: ${p.taxId}` : '']
     for (const r of rows) if (r) for (const line of wrap(r, width)) { doc.text(line, x, yy); yy += 4.4 }
     return yy
   }
@@ -113,7 +113,7 @@ export function invoiceDocument(jsPDF, logo, invoice, client = {}, paid = 0, age
   let y = metaRow(33)
   y += 9
   const half = (W - 12) / 2
-  const yFrom = party(L, half, 'BILL FROM', from, y)
+  const yFrom = party(L, half, 'BILL FROM', from, y, true)
   const yTo = party(L + half + 12, half, 'BILL TO', bill, y)
   y = Math.max(yFrom, yTo) + 7
 

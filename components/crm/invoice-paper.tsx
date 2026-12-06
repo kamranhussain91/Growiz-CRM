@@ -1,8 +1,8 @@
 import { invoicePresentation } from "@/public/invoice-pdf.mjs"
 import type { BillingParty, CrmRecord } from "./types"
 
-function Party({ title, party }: { title: string; party: Partial<BillingParty> }) {
-  const rows = [party.contact ? `Attn: ${party.contact}` : "", party.email, party.phone, party.address, party.website, party.taxId ? `Tax ID: ${party.taxId}` : ""].filter(Boolean)
+function Party({ title, party, hideWebsite = false }: { title: string; party: Partial<BillingParty>; hideWebsite?: boolean }) {
+  const rows = [party.contact ? `Attn: ${party.contact}` : "", party.email, party.phone, party.address, hideWebsite ? "" : party.website, party.taxId ? `Tax ID: ${party.taxId}` : ""].filter(Boolean)
   return <section className="invoice-party">
     <h3>{title}</h3>
     <strong>{party.name}</strong>
@@ -21,7 +21,7 @@ export function InvoicePaper({ invoice, paid, agency, draft = false }: { invoice
       <dl>{view.meta.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <span className="invoice-paper-status" data-status={view.statusText}>{view.statusText}</span>
     </div>
-    <div className="invoice-party-row"><Party title="Bill from" party={view.from} /><Party title="Bill to" party={view.bill} /></div>
+    <div className="invoice-party-row"><Party title="Bill from" party={view.from} hideWebsite /><Party title="Bill to" party={view.bill} /></div>
     <table className="invoice-paper-table">
       <caption className="sr-only">Invoice services</caption>
       <thead><tr><th scope="col">Service</th><th scope="col">Qty</th><th scope="col">Rate ({view.currency})</th><th scope="col">Amount ({view.currency})</th></tr></thead>
