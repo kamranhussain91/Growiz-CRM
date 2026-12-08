@@ -19,7 +19,7 @@ type TasksPageProps = {
 type TaskStatus = "Pending" | "In progress" | "In review" | "Complete"
 type ThreadMessage = { id: string; role: string; author: string; body: string; created: number; visibility?: "client" | "internal" }
 type ThreadResponse = { messages: ThreadMessage[]; unread: number; latest: number }
-type Attachment = { id: string; name: string; type: string; size: number; visibility?: "client" | "internal"; uploadedAt?: number; uploader?: string }
+type Attachment = { id: string; name: string; type: string; size: number; visibility?: "client" | "internal"; uploadedAt?: number; uploader?: string; purpose?: string }
 type TaskActivity = { id?: string; text?: string; actor?: string; created?: number }
 
 const statuses: TaskStatus[] = ["Pending", "In progress", "In review", "Complete"]
@@ -77,6 +77,7 @@ function TaskDrawer({ task, state, onClose, onEdit }: { task: CrmRecord; state: 
   const [showConcernForm, setShowConcernForm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [attachmentError, setAttachmentError] = useState("")
   const isAdmin = state.user.role === "owner" || state.user.role === "admin"
   const isClient = state.user.role === "client"
   const canTeamMove = isAdmin || state.user.role === "team"
@@ -84,7 +85,10 @@ function TaskDrawer({ task, state, onClose, onEdit }: { task: CrmRecord; state: 
   const threadKey = `/api?route=crm&task=${encodeURIComponent(task.id)}&visibility=${activeVisibility}`
   const { data: thread, error: threadError, isLoading, mutate } = useSWR<ThreadResponse>(threadKey, threadFetcher, { refreshInterval: 15000, revalidateOnFocus: true })
   const taskAttachments = Array.isArray(task.data.attachments) ? task.data.attachments as Attachment[] : []
-  const visibleAttachments = taskAttachments.filter((file) => (file.visibility || "client") === activeVisibility)
+  const directAttachments = taskAttachments.filter((file) => file.purpose === "task")
+  const conversationAttachments = taskAttachments.filter((file) => file.purpose !== "task")
+  const visibleAttachments = conversationAttachments.filter((file) => (file.visibility || "client") === activeVisibility)
+  const canUploadAttachments = isAdmin || isClient || state.user.role === "team" && task.assignee === state.user.email
   const activities = Array.isArray(task.data.activity) ? task.data.activity as TaskActivity[] : []
   const due = dueDate(task)
 
@@ -157,6 +161,34 @@ function TaskDrawer({ task, state, onClose, onEdit }: { task: CrmRecord; state: 
     }
   }
 
+  async function uploadTaskAttachments(files: FileList | File[]) {
+    const selected = Array.from(files)
+    if (!selected.length || busy) return
+    setBusy(true)
+    setAttachmentError("")
+    const failures: string[] = []
+    let uploaded = false
+    try {
+      for (const file of selected) {
+        try {
+          await uploadGrowizFile(file, { target: "task", recordId: task.id, kind: "task", visibility: "client", purpose: "task" })
+          uploaded = true
+        } catch (cause) {
+          failures.push(`${file.name}: ${cause instanceof Error ? cause.message : "upload failed"}`)
+        }
+      }
+      if (uploaded) {
+        await window.GROWIZ_REFRESH?.()
+        await mutate()
+      }
+      if (failures.length) setAttachmentError(`Some files could not be attached. ${failures.join(" ")}`)
+    } catch (cause) {
+      setAttachmentError(cause instanceof Error ? cause.message : "The uploaded files could not be refreshed.")
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function raiseConcern() {
     const reason = concernReason.trim()
     if (!reason) return
@@ -191,14 +223,24 @@ function TaskDrawer({ task, state, onClose, onEdit }: { task: CrmRecord; state: 
           <div className="thread-tabs" role="tablist" aria-label="Conversation visibility"><button type="button" role="tab" aria-selected={activeVisibility === "client"} onClick={() => setVisibility("client")}>Client-visible</button>{!isClient ? <button type="button" role="tab" aria-selected={activeVisibility === "internal"} onClick={() => setVisibility("internal")}><LockKeyhole aria-hidden="true" /> Internal notes</button> : null}</div>
           {thread?.unread ? <button className="new-messages-pill" type="button" onClick={() => void markRead()}>{thread.unread} new message{thread.unread === 1 ? "" : "s"} · Mark as read</button> : null}
           <div className="task-messages" aria-live="polite" aria-busy={isLoading}>{isLoading && !thread ? <GrowizLoading kind="thread" layout="rows" /> : threadError ? <div className="inline-error" role="alert">{threadError.message}</div> : thread?.messages.length ? thread.messages.map((message) => <article className={`task-message ${message.role === "system" ? "is-system" : message.visibility === "internal" ? "is-internal" : ""}`} key={message.id}><div className="task-message-meta"><strong>{message.role === "system" ? "Workspace activity" : message.author}</strong><span>{message.role === "system" ? "Update" : message.role}</span><time>{new Date(message.created).toLocaleString()}</time></div><p>{message.body}</p></article>) : <EmptyState title="No messages yet" description="Start the conversation with a short update." />}</div>
-          {visibleAttachments.length ? <div className="task-attachments" aria-label="Shared files">{visibleAttachments.map((file) => {
+          {visibleAttachments.length ? <div className="task-attachments" aria-label="Conversation attachments">{visibleAttachments.map((file) => {
             const url = `/api/growiz/files?task=${encodeURIComponent(task.id)}&file=${encodeURIComponent(file.id)}`
             return <a className="task-attachment" key={file.id} href={url} target="_blank" rel="noreferrer">{file.type.startsWith("image/") ? <img src={url} alt={`Attachment: ${file.name}`} loading="lazy" /> : <FileText aria-hidden="true" />}<span><strong>{file.name}</strong><small>{(file.size / 1024).toFixed(0)} KB</small></span></a>
           })}</div> : null}
-          <div className="task-composer"><label className="sr-only" htmlFor="task-message-draft">Write a message</label><textarea id="task-message-draft" maxLength={4000} placeholder={activeVisibility === "internal" ? "Add an internal note" : "Write a client-visible update"} value={draft} onChange={(event) => setDraft(event.target.value)} /><div className="task-composer-actions"><label className="button-secondary attach-control"><Paperclip aria-hidden="true" /> Attach file<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain" disabled={busy} onChange={(event) => { void uploadFile(event.target.files?.[0]); event.currentTarget.value = "" }} /></label><button className="button-primary" type="button" disabled={!draft.trim() || busy} onClick={() => void sendMessage()}>{busy ? "Sending…" : "Send message"}</button></div></div>
+          <div className="task-composer"><label className="sr-only" htmlFor="task-message-draft">Write a message</label><textarea id="task-message-draft" maxLength={4000} placeholder={activeVisibility === "internal" ? "Add an internal note" : "Write a client-visible update"} value={draft} onChange={(event) => setDraft(event.target.value)} /><div className="task-composer-actions">{canUploadAttachments ? <label className="button-secondary attach-control"><Paperclip aria-hidden="true" /> Attach file<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,video/mp4,video/webm" disabled={busy} onChange={(event) => { void uploadFile(event.target.files?.[0]); event.currentTarget.value = "" }} /></label> : null}<button className="button-primary" type="button" disabled={!draft.trim() || busy} onClick={() => void sendMessage()}>{busy ? "Sending…" : "Send message"}</button></div></div>
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
         </section>
       </div>
+      <section className="task-attachments-panel">
+        <div className="task-panel-heading"><div><h3>Task attachments</h3><p>Share reference files and review deliverables with the client and assigned team.</p></div>
+          {canUploadAttachments ? <label className="button-secondary attach-control"><Paperclip aria-hidden="true" />{busy ? "Uploading…" : "Add files"}<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,video/mp4,video/webm" disabled={busy} onChange={(event) => { void uploadTaskAttachments(event.currentTarget.files || []); event.currentTarget.value = "" }} /></label> : null}
+        </div>
+        {directAttachments.length ? <div className="task-attachments" aria-label="Task attachments">{directAttachments.map((file) => {
+          const url = `/api/growiz/files?task=${encodeURIComponent(task.id)}&file=${encodeURIComponent(file.id)}`
+          return <a className="task-attachment" key={file.id} href={url} target="_blank" rel="noreferrer">{file.type.startsWith("image/") ? <img src={url} alt={`Attachment: ${file.name}`} loading="lazy" /> : <FileText aria-hidden="true" />}<span><strong>{file.name}</strong><small>{(file.size / 1024).toFixed(0)} KB · {file.uploader || "Workspace"}{file.uploadedAt ? ` · ${new Date(file.uploadedAt).toLocaleDateString()}` : ""}</small></span></a>
+        })}</div> : <EmptyState title="No task attachments yet" description={canUploadAttachments ? "Add references, samples, or deliverables to this task." : "Files shared with this task will appear here."} />}
+        {attachmentError ? <p className="inline-error" role="alert">{attachmentError}</p> : null}
+      </section>
       <section className="task-activity-panel"><h3>Activity timeline</h3>{activities.length ? <ol className="activity-timeline">{[...activities].reverse().map((item, index) => <li key={item.id || `${item.created}-${index}`}><span className="timeline-dot" /><div><p>{item.text || "Task updated"}</p><small>{item.actor || "Workspace"} · {item.created ? new Date(item.created).toLocaleString() : ""}</small></div></li>)}</ol> : <p className="muted-copy">Task changes will appear here.</p>}</section>
     </aside>
   </div>
@@ -221,6 +263,7 @@ export function TasksPage({ state, onCreate, onEdit }: TasksPageProps) {
   const [month, setMonth] = useState(() => { const today = new Date(); return new Date(today.getFullYear(), today.getMonth(), 1) })
   const [error, setError] = useState("")
   const isAdmin = state.user.role === "owner" || state.user.role === "admin"
+  const canCreateTask = isAdmin || state.user.role === "client"
   const tasks = useMemo(() => state.records.filter((record) => record.kind === "task"), [state.records])
   const clients = useMemo(() => state.records.filter((record) => record.kind === "client"), [state.records])
   const activeMembers = useMemo(() => state.members.filter((member) => member.active && member.role === "team"), [state.members])
@@ -298,7 +341,7 @@ export function TasksPage({ state, onCreate, onEdit }: TasksPageProps) {
   const calendarDays = Array.from({ length: 42 }, (_, index) => { const date = new Date(calendarStart); date.setDate(calendarStart.getDate() + index); return date })
 
   return <div className="overview-page workflow-page tasks-page">
-    <PageHeader eyebrow="GROWIZ MEDIA / DELIVERY" title="Tasks" description="Plan deadlines, move work through review, and keep client conversations together." actions={<button className="button-primary" type="button" onClick={onCreate}><Plus aria-hidden="true" /> New task</button>} />
+    <PageHeader eyebrow="GROWIZ MEDIA / DELIVERY" title="Tasks" description="Plan deadlines, move work through review, and keep client conversations together." actions={canCreateTask ? <button className="button-primary" type="button" onClick={onCreate}><Plus aria-hidden="true" />{state.user.role === "client" ? " Submit task request" : " New task"}</button> : null} />
     <div className="stat-grid stat-grid-tasks"><StatCard label="Open tasks" value={tasks.filter((task) => !isComplete(task)).length} detail="Across your workspace" /><StatCard label="Overdue" value={overdue.length} detail="Sorted to the top" tone={overdue.length ? "danger" : "default"} /><StatCard label="Due this week" value={tasks.filter((task) => { const days = daysUntil(dueDate(task)); return !isComplete(task) && days !== null && days >= 0 && days <= 7 }).length} detail="Coming up next" tone="warning" /><StatCard label="In review" value={tasks.filter((task) => recordText(task, "status") === "In review").length} detail="Waiting for client feedback" /></div>
     <section className="overview-panel workflow-panel">
       <div className="workflow-panel-heading"><div><h2>Task workspace</h2><p>Filter by client, owner, priority, or deadline.</p></div><div className="view-toggle task-view-toggle" role="tablist" aria-label="Task view">{viewButtons.map(({ id, label, icon: Icon }) => <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}><Icon aria-hidden="true" />{label}</button>)}</div></div>
@@ -312,7 +355,7 @@ export function TasksPage({ state, onCreate, onEdit }: TasksPageProps) {
       {view === "list" ? <><div className="task-group-toggle" role="group" aria-label="Group list by"><span>Group by</span><button type="button" aria-pressed={groupBy === "client"} onClick={() => setGroupBy("client")}>Client</button><button type="button" aria-pressed={groupBy === "status"} onClick={() => setGroupBy("status")}>Status</button></div>{filtered.length ? Array.from(new Map(filtered.map((task) => [groupBy === "client" ? task.client || "unassigned" : recordText(task, "status"), task.clientName || recordText(task, "status") || "Unassigned"])).entries()).map(([key, label]) => <section className="task-list-group" key={key}><div className="task-list-group-heading"><h3>{label}</h3><span>{filtered.filter((task) => (groupBy === "client" ? task.client || "unassigned" : recordText(task, "status")) === key).length}</span></div><DataTable columns={columns} rows={filtered.filter((task) => (groupBy === "client" ? task.client || "unassigned" : recordText(task, "status")) === key)} onRowClick={(task) => setSelectedId(task.id)} rowLabel={(task) => `Open task ${task.name}`} emptyTitle="No tasks" /></section>) : <EmptyState title="No tasks match these filters" description="Add a task or clear a filter." />}</> : null}
       {view === "mine" ? filtered.length ? <div className="my-task-list">{filtered.map((task) => <TaskCard key={task.id} task={task} onOpen={() => setSelectedId(task.id)} selected={selectedTaskIds.includes(task.id)} onSelect={isAdmin || state.user.role === "team" ? (selected) => toggleTaskSelection(task.id, selected) : undefined} />)}</div> : <EmptyState title="No tasks assigned to you" description="Tasks assigned to your account will appear here." /> : null}
       {view === "calendar" ? <div className="task-calendar"><div className="task-calendar-header"><div><h3>{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(month)}</h3><p>Tasks are placed on their due date.</p></div><div><button className="icon-button" type="button" aria-label="Previous month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() - 1, 1))}><ChevronLeft aria-hidden="true" /></button><button className="button-secondary" type="button" onClick={() => setMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1))}>Today</button><button className="icon-button" type="button" aria-label="Next month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() + 1, 1))}><ChevronRight aria-hidden="true" /></button></div></div><div className="task-calendar-grid">{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => <div className="task-calendar-weekday" key={day}>{day}</div>)}{calendarDays.map((day) => { const key = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`; const dayTasks = filtered.filter((task) => dueDate(task) === key); return <div className={`task-calendar-day ${day.getMonth() !== month.getMonth() ? "is-outside" : ""}`} key={key}><span>{day.getDate()}</span>{dayTasks.slice(0, 3).map((task) => <button type="button" key={task.id} title={task.name} onClick={() => setSelectedId(task.id)}>{task.name}</button>)}{dayTasks.length > 3 ? <small>+{dayTasks.length - 3} more</small> : null}</div> })}</div><div className="task-agenda" aria-label="Tasks due this month">{agenda.length ? agenda.map((task) => <button type="button" className="button-secondary" key={task.id} onClick={() => setSelectedId(task.id)}><strong>{task.name}</strong><time dateTime={dueDate(task)}>{new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(`${dueDate(task)}T12:00:00`))}</time></button>) : <p>No tasks due this month.</p>}</div></div> : null}
-      {filtered.length === 0 && view === "board" ? <EmptyState title="No tasks match these filters" description="Add a task or change the selected filters." action={<button className="button-primary" type="button" onClick={onCreate}><Plus aria-hidden="true" /> New task</button>} /> : null}
+      {filtered.length === 0 && view === "board" ? <EmptyState title="No tasks match these filters" description={canCreateTask ? "Add a task or change the selected filters." : "Tasks assigned to your team will appear here."} action={canCreateTask ? <button className="button-primary" type="button" onClick={onCreate}><Plus aria-hidden="true" />{state.user.role === "client" ? " Submit task request" : " New task"}</button> : undefined} /> : null}
     </section>
     {selectedTask ? <TaskDrawer task={selectedTask} state={state} onClose={() => setSelectedId("")} onEdit={(record) => { setSelectedId(""); onEdit(record) }} /> : null}
   </div>

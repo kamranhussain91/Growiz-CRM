@@ -23,6 +23,8 @@
 6. Ensure the Resend sender domain is verified and that the Vercel project has the variables above in Production. The included vercel.json schedules a daily Vercel Cron at 09:00 UTC; set CRON_SECRET to authenticate due-date reminders, which send once per task/date.
 7. Open **People & access** to create the team's and clients' logins. Set a display name for each team member. For a client, select the business they belong to.
 
+Clients can submit task requests for their own business and attach reference files. Requests start unassigned; an owner or administrator assigns them to a team member. The client, assigned team member, and owners/administrators can access task attachments. Assigned team members can add deliverables for client review. These files use private Vercel Blob storage.
+
 [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-github) · [Turso database reference](https://docs.turso.tech/sdk/ts/reference)
 
 ## Hostinger DNS
