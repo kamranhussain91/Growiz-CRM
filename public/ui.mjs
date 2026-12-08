@@ -61,7 +61,7 @@ const rows=k=>state.records.filter(r=>r.kind===k),find=id=>state.records.find(r=
 
 const allowed=k=>k==='overview'||k==='preferences'||(k==='finance'||k==='member'||k==='lead'||k==='settings'?admin():k==='client'?admin()||state.user.role==='team'||state.user.role==='client':k==='creatives-assets'?admin()||state.user.role==='team'||state.user.role==='client':admin()||(state.user.role==='team'&&workTypes.includes(k))||(state.user.role==='client'&&workTypes.includes(k)));
 
-const writable=k=>admin()||(state.user.role==='team'&&['campaign','creative','asset'].includes(k));
+const writable=k=>admin()||(state.user.role==='client'&&k==='task')||(state.user.role==='team'&&['campaign','creative','asset'].includes(k));
 
 const money=n=>'PKR '+Number(n).toLocaleString(undefined,{maximumFractionDigits:2});
 
@@ -423,16 +423,49 @@ function openForm(title,body,buttons,onSave){form.innerHTML='<div class="line"><
 async function post(data){const r=await fetch('/api?route=crm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const d=await r.json();if(!r.ok){const error=Error(d.error||'The change could not be saved.');error.status=r.status;throw error}return d}
 
 
-function editor(k,r,defaultClientId=''){if(k==='invoice'){invoiceEditor(r);return}if(['payment','expense'].includes(k)){financeRecordEditor(k,r);return}const initialRecord=r||(defaultClientId?{kind:k,name:'',client:defaultClientId,assignee:'',data:{status:types[k]?.[2]?.[0]||'',client:defaultClientId}}:null);const teamDelivery=state.user.role==='team'&&['campaign','creative','asset'].includes(k),spec=types[k],full=writable(k)||teamDelivery,limited=!!r&&((state.user.role==='team'&&k==='task')||(state.user.role==='client'&&k==='task'));const info=r?spec[3].split(',').filter(key=>!(state.user.role==='team'&&k==='task'&&['date','notes'].includes(key))&&r.data[key]!==undefined&&r.data[key]!=='').map(key=>'<p><strong>'+esc(labels[key])+'</strong><br>'+(['url','website','instagram','facebook','linkedin','tiktok'].includes(key)&&/^https?:\/\//i.test(r.data[key])?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.data[key])+'">'+esc(r.data[key])+'</a>':esc(find(r.data[key])?.name??r.data[key]))+'</p>').join(''):'';
+function editor(k,r,defaultClientId=''){
+ if(k==='invoice'){invoiceEditor(r);return}
+ if(['payment','expense'].includes(k)){financeRecordEditor(k,r);return}
+ const initialRecord=r||(defaultClientId?{kind:k,name:'',client:defaultClientId,assignee:'',data:{status:types[k]?.[2]?.[0]||'',client:defaultClientId}}:null);
+ const teamDelivery=state.user.role==='team'&&['campaign','creative','asset'].includes(k),clientTaskRequest=state.user.role==='client'&&k==='task'&&!r,spec=types[k],full=writable(k)||teamDelivery,limited=!!r&&((state.user.role==='team'&&k==='task')||(state.user.role==='client'&&k==='task'));
+ const info=r?spec[3].split(',').filter(key=>!(state.user.role==='team'&&k==='task'&&['date','notes'].includes(key))&&r.data[key]!==undefined&&r.data[key]!=='').map(key=>'<p><strong>'+esc(labels[key])+'</strong><br>'+(['url','website','instagram','facebook','linkedin','tiktok'].includes(key)&&/^https?:\/\//i.test(r.data[key])?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.data[key])+'">'+esc(r.data[key])+'</a>':esc(find(r.data[key])?.name??r.data[key]))+'</p>').join(''):'';
+ const status=label('Status',select('status',r?.data.status,limited&&k==='creative'&&state.user.role==='client'?['Approved','Changes requested']:spec[2]));
+ const uploadField='<label class="wide task-create-upload">Task attachments<input name="taskFiles" type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,video/mp4,video/webm"><small>Optional · Images, video, PDF, or text up to 50 MB each.</small></label>';
+ const clientRequestFields='<div class="fields">'+label('Name','<input required maxlength="180" name="name" value="">',true)+field('dueDate',{kind:'task',data:{}})+field('priority',{kind:'task',data:{priority:'Medium'}})+field('type',{kind:'task',data:{}})+field('notes',{kind:'task',data:{}})+uploadField+'</div>';
+ const standardFields='<div class="fields">'+label('Name','<input required maxlength="180" name="name" value="'+esc(r?.name)+'">',true)+status+spec[3].split(',').filter(key=>!teamDelivery||!(r&&key==='client')).map(key=>field(key,initialRecord||{kind:k,data:{}})).join('')+(!r&&k==='task'?uploadField:'')+'</div>';
+ const body=clientTaskRequest?clientRequestFields:full?standardFields:(r?.clientName?'<p class="muted">'+esc(r.clientName)+'</p>':'')+info+(r&&k==='task'&&state.user.role==='team'?field('date',r)+field('notes',r):'')+(limited?status:'<span class="tag">'+esc(r?.data.status)+'</span>');
+ let createdTaskId='';
+ const uploadedFiles=new Set();
+ const save=async values=>{
+  if(k==='task'&&!r){
+   if(!createdTaskId){
+    const data=clientTaskRequest
+     ?{dueDate:values.dueDate||'',priority:values.priority||'Medium',type:values.type||'',notes:values.notes||''}
+     :Object.fromEntries(Object.entries(values).filter(([key])=>key!=='taskFiles'));
+    const created=await post({kind:'task',name:values.name,client:clientTaskRequest?undefined:values.client,assignee:clientTaskRequest?'':values.assignee,data});
+    createdTaskId=created.id;
+    for(const input of form.querySelectorAll('input:not([type=file]),select,textarea'))input.disabled=true;
+    try{await window.GROWIZ_REFRESH?.()}catch(error){throw Error('The task was created, but the workspace could not refresh. Reload the page before continuing. '+(error instanceof Error?error.message:''))}
+   }
+   const files=Array.from(form.querySelector('input[name="taskFiles"]')?.files||[]);
+   for(const file of files){
+    const fileKey=[file.name,file.size,file.lastModified].join(':');
+    if(uploadedFiles.has(fileKey))continue;
+    if(!window.GROWIZ_UPLOAD_FILE)throw Error('The task was created, but file upload is unavailable. Reopen the task and add files there.');
+    try{
+     await window.GROWIZ_UPLOAD_FILE(file,{target:'task',recordId:createdTaskId,kind:'task',visibility:'client',purpose:'task'});
+     uploadedFiles.add(fileKey);
+    }catch(error){
+     throw Error('The task was created, but "'+file.name+'" could not be attached. Retry Save or add the file from the task attachments area. '+(error instanceof Error?error.message:'Upload failed.'));
+    }
+   }
+   return {id:createdTaskId};
+  }
+  return post({id:r?.id,version:r?.version,kind:k,name:values.name,client:values.client,assignee:values.assignee,data:teamDelivery&&r?{...r.data,...values}:values});
+ };
+ openForm(clientTaskRequest?'Submit a task request':r?r.name:'Add '+spec[1].toLowerCase(),body,(r?.kind==='lead'&&full?'<button type="button" id="convert" class="secondary">Convert to client</button>':'')+(full||limited?'<button class="primary">'+(clientTaskRequest?'Submit request':r?'Save changes':'Create task')+'</button>':''),save);
 
-
-const status=label('Status',select('status',r?.data.status,limited&&k==='creative'&&state.user.role==='client'?['Approved','Changes requested']:spec[2]));
-
-
-openForm(r?r.name:'Add '+spec[1].toLowerCase(),full?'<div class="fields">'+label('Name','<input required maxlength="180" name="name" value="'+esc(r?.name)+'">',true)+status+spec[3].split(',').filter(key=>!teamDelivery||!(r&&key==='client')).map(key=>field(key,initialRecord||{kind:k,data:{}})).join('')+'</div>':(r?.clientName?'<p class="muted">'+esc(r.clientName)+'</p>':'')+info+(r&&k==='task'&&state.user.role==='team'?field('date',r)+field('notes',r):'')+(limited?status:'<span class="tag">'+esc(r.data.status)+'</span>'),(r?.kind==='lead'&&full?'<button type="button" id="convert" class="secondary">Convert to client</button>':'')+(full||limited?'<button class="primary">Save changes</button>':''),v=>post({id:r?.id,version:r?.version,kind:k,name:v.name,client:v.client,assignee:v.assignee,data:teamDelivery&&r?{...r.data,...v}:v}));
-
-
-if(k==='task'&&r){if(r.workerName)form.querySelector('.line').insertAdjacentHTML('afterend','<p class="muted">Assigned to '+esc(r.workerName)+'</p>');taskConversation(r)}
+ if(k==='task'&&r){if(r.workerName)form.querySelector('.line').insertAdjacentHTML('afterend','<p class="muted">Assigned to '+esc(r.workerName)+'</p>');taskConversation(r)}
 
 
 if(full&&r?.data.url?.startsWith('https://'))form.querySelector('.line:last-child').insertAdjacentHTML('afterbegin','<a target="_blank" rel="noopener noreferrer" href="'+esc(r.data.url)+'">Open asset</a>');

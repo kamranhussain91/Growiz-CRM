@@ -5,7 +5,7 @@ export type GrowizUploadTarget = {
   recordId: string
   kind: string
   visibility?: "client" | "internal"
-  purpose?: "comment" | "version" | "payment-proof" | "receipt"
+  purpose?: "comment" | "version" | "payment-proof" | "receipt" | "task"
 }
 
 export type UploadedAttachment = {
