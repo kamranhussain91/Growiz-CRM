@@ -9,12 +9,13 @@ import '../public/growiz-loading.css'
 import './globals.css'
 
 export const metadata: Metadata = {
-  title: 'Growiz Media CRM | Client & Campaign Workspace',
+  title: 'Growiz Media CRM | Client & Team Workspace',
   description: 'Manage client delivery, team access, meetings, invoices, payments, and workspace notifications in one secure Growiz Media CRM.',
   applicationName: 'Growiz Media CRM',
   icons: {
-    icon: '/growiz-logo.png',
-    apple: '/growiz-logo.png',
+    icon: [{ url: '/growiz-favicon.png', type: 'image/png', sizes: '512x512' }],
+    shortcut: '/growiz-favicon.png',
+    apple: '/growiz-favicon.png',
   },
 }
 

@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { InviteAcceptance } from "./invite-acceptance"
 
 export const metadata: Metadata = {
-  title: "Accept invitation | Growiz Media CRM",
+  title: "Growiz Media CRM | Client & Team Workspace",
   description: "Set up your secure Growiz Media CRM workspace account.",
   robots: { index: false, follow: false },
 }

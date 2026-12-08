@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import LoginPage from "./login-page"
 
 export const metadata: Metadata = {
-  title: "Sign in | Growiz Media CRM",
+  title: "Growiz Media CRM | Client & Team Workspace",
   robots: { index: false, follow: false },
 }
 
