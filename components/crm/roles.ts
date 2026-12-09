@@ -30,3 +30,14 @@ export function canSeeBilling(role: CrmRole | undefined | null) {
 export function roleLabel(role: CrmRole | undefined | null) {
   return ROLE_LABELS[String(role || "")] || "Team member"
 }
+
+/** People who can be responsible for a task: admins, the owner, and every delivery role. */
+export function isAssignableRole(role: CrmRole | undefined | null) {
+  return isAdminRole(role) || isTeamRole(role)
+}
+
+/** Option label for assignee pickers, e.g. "Sana Malik (Admin)". */
+export function assigneeLabel(member: { email: string; display_name?: string | null; role: CrmRole }) {
+  const name = member.display_name || member.email
+  return isAdminRole(member.role) ? `${name} (${roleLabel(member.role)})` : name
+}

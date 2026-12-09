@@ -1740,7 +1740,7 @@ button.stat-card:hover { transform: translateY(-1px); border-color: color-mix(in
 .task-status-stepper > button:disabled { cursor: not-allowed; opacity: .5; }
 .task-status-stepper > button span { display: grid; width: 17px; height: 17px; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--primary) 14%, transparent); font-size: 8px; }
 .task-status-stepper .task-reopen { margin-left: auto; min-height: 30px; white-space: nowrap; }
-.task-drawer-content { display: grid; grid-template-columns: minmax(250px, .78fr) minmax(360px, 1.22fr); gap: 0; flex: 1; min-height: 0; }
+.task-drawer-content { display: grid; grid-template-columns: minmax(250px, .78fr) minmax(360px, 1.22fr); gap: 0; flex: 1 0 auto; min-height: 0; }
 .task-details-panel, .task-conversation-panel { min-width: 0; padding: 20px 22px; }
 .task-details-panel { border-right: 1px solid var(--border); }
 .task-conversation-panel { display: flex; min-height: 0; flex-direction: column; }
@@ -2310,3 +2310,4 @@ html:has(.login-page) { background: #F7F6FB; }
 .workload-name small { color: var(--muted-foreground); font-size: 10px; white-space: nowrap; }
 .workload-breakdown { color: var(--muted-foreground); font-size: 10px; }
 .workload-percent { min-width: 36px; font-size: 12px; font-weight: 600; text-align: right; }
+.task-unassigned-hint { display: block; margin-top: 4px; color: var(--muted-foreground); font-size: 10px; font-weight: 400; }

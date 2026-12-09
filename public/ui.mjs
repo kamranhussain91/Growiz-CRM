@@ -393,7 +393,7 @@ function field(k,r){
 
  else if(k==='task')h=select(k,v,[['','None'],...rows('task').filter(a=>!r?.client||a.client===r.client).map(a=>[a.id,a.name])]);
 
- else if(k==='assignee')h=select(k,v,[['','Unassigned'],...state.members.filter(m=>m.active&&isTeamRole(m.role)).map(m=>[m.email,m.display_name||m.email])]);
+ else if(k==='assignee')h=select(k,v,[['',r?.kind==='task'?'Unassigned (admins only)':'Unassigned'],...state.members.filter(m=>m.active&&(isTeamRole(m.role)||adminRoles.includes(m.role))).map(m=>[m.email,(m.display_name||m.email)+(adminRoles.includes(m.role)?' ('+(roleLabels[m.role]||m.role)+')':'')])]);
 
  else if(k==='currency')h=select(k,v||'PKR',['PKR','USD','GBP','AUD']);
 

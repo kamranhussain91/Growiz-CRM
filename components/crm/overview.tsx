@@ -10,7 +10,7 @@ import { DueBadge, EmptyState, PageHeader, StatCard, StatusBadge } from "./desig
 import { MeetingCalendar } from "./meeting-calendar"
 import { daysFromToday, localDateKey, parseLocalDate } from "./productivity-data"
 import { cash, currencyLabel } from "./finance-utils"
-import { isTeamRole, roleLabel } from "./roles"
+import { isAdminRole, isTeamRole, roleLabel } from "./roles"
 
 type OverviewProps = {
   state: CrmState
@@ -209,7 +209,8 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
   }, [campaigns])
   const taskDone = tasks.filter(isComplete).length
   const completionRate = tasks.length ? Math.round(taskDone / tasks.length * 100) : 0
-  const teamMembers = state.members.filter((member) => isTeamRole(member.role) && member.active !== false && member.active !== 0)
+  // Delivery roles always appear; admins appear when they have tasks assigned to them.
+  const teamMembers = state.members.filter((member) => member.active !== false && member.active !== 0 && (isTeamRole(member.role) || (isAdminRole(member.role) && tasks.some((task) => task.assignee === member.email))))
   const workload = teamMembers.map((member) => {
     const assigned = tasks.filter((task) => task.assignee === member.email)
     const overdue = assigned.filter(isOverdueTask).length
