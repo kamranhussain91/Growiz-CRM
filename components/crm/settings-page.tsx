@@ -65,7 +65,34 @@ function BackupCard() {
   </section>
 }
 
+type AuditEntry = { id: string; created_at: number; actor: string; actor_name: string; role: string; action: string; kind: string; record_name: string }
+const ACTION_LABELS: Record<string, string> = {
+  create: "Created", update: "Updated", member: "Changed access for", inviteMember: "Invited", assignClientTeam: "Changed client team for",
+  settings: "Updated workspace settings", businessProfile: "Updated business profile", convert: "Converted lead", createClientTask: "Requested task",
+  message: "Messaged on", concern: "Raised a concern on", resolveConcern: "Resolved concern on", reviewAsset: "Reviewed", submitAssetForReview: "Submitted for review",
+  assetComment: "Commented on", moveAsset: "Moved", assetFolder: "Changed folder", deleteAssets: "Deleted files from", deleteAssetFolder: "Deleted folder",
+  reportPayment: "Reported payment for", confirmPaymentReport: "Confirmed payment for", settleInvoice: "Recorded full payment for", bankEntry: "Bank entry",
+  saveMeeting: "Saved meeting", meetingActionToTask: "Created task from meeting", setCampaignSharing: "Changed client sharing for", saveCampaignSnapshot: "Updated results for",
+  logTime: "Logged time on", passwordReset: "Reset their password",
+}
+const KIND_LABELS: Record<string, string> = { task: "task", client: "client", lead: "lead", campaign: "campaign", creative: "creative", asset: "asset", invoice: "invoice", payment: "payment", expense: "expense", bank: "bank account" }
+
+function ActivityLogCard() {
+  const { data, error } = useSWR<{ entries: AuditEntry[] }>('/api?route=crm&scope=audit', fetcher, { refreshInterval: 60000 })
+  const [query, setQuery] = useState('')
+  const entries = (data?.entries || []).filter((entry) => `${entry.actor_name} ${entry.actor} ${entry.record_name} ${entry.action} ${entry.kind}`.toLowerCase().includes(query.trim().toLowerCase()))
+  return <section className="finance-panel settings-card" aria-labelledby="activity-title">
+    <div className="settings-card-heading"><div><h2 id="activity-title">Activity log</h2><p>Who created, changed, approved, paid or deleted what. Visible to admins only. Latest 300 changes.</p></div></div>
+    <label className="settings-activity-search"><span className="sr-only">Search activity</span><input type="search" placeholder="Search by person, record or action" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+    {error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="dialog" /> : entries.length ? <ul className="settings-activity-list">{entries.map((entry) => <li key={entry.id}>
+      <span><strong>{entry.actor_name || entry.actor}</strong> <small>{entry.role}</small></span>
+      <span>{ACTION_LABELS[entry.action] || entry.action} {entry.kind && !['settings', 'businessProfile', 'passwordReset'].includes(entry.action) ? <em>{KIND_LABELS[entry.kind] || entry.kind}</em> : null} {entry.record_name ? <b>{entry.record_name}</b> : null}</span>
+      <time>{formatDate(entry.created_at)}</time>
+    </li>)}</ul> : <p className="settings-status">No activity recorded yet.</p>}
+  </section>
+}
+
 export function SettingsPage() {
   const { data, error, mutate } = useSWR<{ settings: Settings }>('/api?route=crm&scope=settings', fetcher)
-  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="tab" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} /><BackupCard /></>}</div>
+  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="tab" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} /><BackupCard /><ActivityLogCard /></>}</div>
 }

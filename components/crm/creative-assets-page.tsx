@@ -9,7 +9,7 @@ import { crmAction, refreshCrm, type CrmActionResult } from "./client-api"
 import { AssetDetailDrawer, assetFileHref, assetFiles, validateAssetFile, uploadAssetFile } from "./asset-detail-drawer"
 import { CrmRecord, CrmState, recordText } from "./types"
 import { EmptyState, PageHeader, StatusBadge } from "./design-system"
-import { isTeamRole } from "./roles"
+import { canSeeCampaigns, isTeamRole } from "./roles"
 
 type CreativeAssetsPageProps = {
   state: CrmState
@@ -402,7 +402,7 @@ export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: Creat
     setSelectedIds([])
   }
 
-  const folderCards = folderEntries.filter((folder) => activeTab === "All" || folderCount(folder) > 0 || (activeTab === "Pending approval" && folder.name === "Campaign Creatives"))
+  const folderCards = folderEntries.filter((folder) => canSeeCampaigns(state.user.role) || folder.kind !== "campaign").filter((folder) => activeTab === "All" || folderCount(folder) > 0 || (activeTab === "Pending approval" && folder.name === "Campaign Creatives"))
   const inCampaignSubfolders = folderName === "Campaign Creatives" && !campaignFolderId
   const levelOne = !currentClient
   const levelThree = Boolean(folderName && !inCampaignSubfolders)

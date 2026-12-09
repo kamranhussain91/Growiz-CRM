@@ -1,4 +1,4 @@
-export type CrmRole = "owner" | "admin" | "team" | "designer" | "video_editor" | "client" | "finance" | string
+export type CrmRole = "owner" | "admin" | "team" | "marketer" | "designer" | "video_editor" | "client" | string
 
 export type ThemeChoice = "light" | "dark" | "system"
 

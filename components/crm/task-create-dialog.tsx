@@ -36,6 +36,8 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
 }) {
   const isAdmin = isAdminRole(state.user.role)
   const isClient = state.user.role === "client"
+  const isTeam = isTeamRole(state.user.role)
+  // The server only sends team members the clients they are assigned to.
   const clients = useMemo(() => state.records.filter((record) => record.kind === "client").sort((a, b) => a.name.localeCompare(b.name)), [state.records])
   const [name, setName] = useState("")
   const [clientId, setClientId] = useState(isClient ? state.user.client || "" : initialClientId)
@@ -108,7 +110,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
         if (!clientId) throw new Error("Choose a client.")
         const result = isClient
           ? await crmAction<{ id: string }>({ action: "createClientTask", name: name.trim(), notes: notes.trim(), dueDate })
-          : await crmAction<{ id: string }>({ kind: "task", name: name.trim(), client: clientId, assignee, data: { status: "Pending", priority, type, dueDate, date: dueDate, notes: notes.trim() } })
+          : await crmAction<{ id: string }>({ kind: "task", name: name.trim(), client: clientId, assignee: isTeam ? state.user.email : assignee, data: { status: "Pending", priority: isTeam ? "" : priority, type, dueDate, date: dueDate, notes: notes.trim() } })
         if (!result.id) throw new Error("The task could not be created.")
         taskId = result.id
         setCreatedId(taskId)
@@ -139,6 +141,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
       <form className={styles.modalBody} onSubmit={(event) => void submit(event)}>
         {error ? <div className={styles.formError} role="alert"><span>{error}</span></div> : null}
         <label className={styles.fieldLabel}>Task title<input required maxLength={180} value={name} disabled={Boolean(createdId)} onChange={(event) => setName(event.target.value)} placeholder={isClient ? "e.g. Eid offer post for Instagram" : "e.g. 3 static ads for Eid offer"} autoFocus /></label>
+        {isTeam ? <label className={styles.fieldLabel}>Client<select required value={clientId} disabled={Boolean(createdId)} onChange={(event) => setClientId(event.target.value)}><option value="">Choose a client</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select><small>The task is assigned to you. An admin sets its priority.</small></label> : null}
         {isAdmin ? <div className={styles.formGrid}>
           <label className={styles.fieldLabel}>Client<select required value={clientId} disabled={Boolean(createdId)} onChange={(event) => setClientId(event.target.value)}><option value="">Choose a client</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
           <label className={styles.fieldLabel}>Assignee<select value={assignee} disabled={Boolean(createdId) || !clientId} onChange={(event) => setAssignee(event.target.value)}><option value="">Unassigned (admins only)</option>{assignees.map((member) => <option key={member.email} value={member.email}>{assigneeLabel(member)}</option>)}</select>{clientId && !assignees.some((member) => isTeamRole(member.role)) ? <small>No team members are assigned to this client yet. Assign them in People &amp; access.</small> : null}</label>

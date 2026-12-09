@@ -77,6 +77,10 @@ function TaskDrawer({ task, state, onClose, onEdit }: { task: CrmRecord; state: 
   const [showChangeForm, setShowChangeForm] = useState(false)
   const [showConcernForm, setShowConcernForm] = useState(false)
   const [fileProgress, setFileProgress] = useState("")
+  const [timeHours, setTimeHours] = useState("")
+  const [timeMinutes, setTimeMinutes] = useState("")
+  const [timeNote, setTimeNote] = useState("")
+  const [submitFiles, setSubmitFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const isAdmin = state.user.role === "owner" || state.user.role === "admin"
@@ -166,7 +170,7 @@ function TaskDrawer({ task, state, onClose, onEdit }: { task: CrmRecord; state: 
     }
   }
 
-  async function uploadTaskFiles(list: FileList | null) {
+  async function uploadTaskFiles(list: FileList | File[] | null) {
     const chosen = Array.from(list || [])
     if (!chosen.length) return
     setBusy(true)
@@ -184,6 +188,28 @@ function TaskDrawer({ task, state, onClose, onEdit }: { task: CrmRecord; state: 
     try { await refreshCrm(); await mutate() } catch { /* the list refreshes on the next poll */ }
     if (failures.length) setError(failures.join(" · "))
     setBusy(false)
+  }
+
+  const isAssignee = Boolean(task.assignee) && task.assignee === state.user.email
+  const timeLogs = Array.isArray(task.data.timeLogs) ? task.data.timeLogs as Array<{ id: string; name?: string; minutes: number; date?: string; note?: string }> : []
+  const totalMinutes = timeLogs.reduce((sum, entry) => sum + Number(entry.minutes || 0), 0)
+  const canLogTime = isAdmin || (isTeamRole(state.user.role) && isAssignee)
+  const canSubmitForReview = isTeamRole(state.user.role) && isAssignee && ["Pending", "In progress"].includes(recordText(task, "status"))
+
+  async function logTime() {
+    const minutes = Math.round(Number(timeHours || 0) * 60 + Number(timeMinutes || 0))
+    if (!minutes) { setError("Enter the time you spent."); return }
+    await updateTask({ action: "logTime", id: task.id, version: task.version, minutes, note: timeNote.trim() })
+    setTimeHours(""); setTimeMinutes(""); setTimeNote("")
+  }
+
+  /** One step for the assignee: upload the finished files, then send the task for approval. */
+  async function submitForReview() {
+    // Change status first: file uploads bump the task version, which would make a later status save conflict.
+    const files = submitFiles
+    await moveStatus("In review")
+    setSubmitFiles([])
+    if (files.length) await uploadTaskFiles(files)
   }
 
   async function raiseConcern() {
@@ -212,11 +238,21 @@ function TaskDrawer({ task, state, onClose, onEdit }: { task: CrmRecord; state: 
             {fileProgress ? <p className="muted-copy" role="status">{fileProgress}</p> : null}
             {taskAttachments.length ? <ul className="task-file-list">{[...taskAttachments].sort((a, b) => Number(b.uploadedAt || 0) - Number(a.uploadedAt || 0)).map((file) => <li key={file.id}><FileText aria-hidden="true" /><a href={`/api/growiz/files?task=${encodeURIComponent(task.id)}&file=${encodeURIComponent(file.id)}`} target="_blank" rel="noreferrer"><strong>{file.name}</strong><small>{(file.size / 1024 / 1024 >= 1 ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(file.size / 1024))} KB`)}{file.uploader ? ` · ${file.uploader}` : ""}{file.uploadedAt ? ` · ${new Date(file.uploadedAt).toLocaleDateString()}` : ""}</small></a>{file.visibility === "internal" ? <span className="task-file-tag">Internal</span> : null}</li>)}</ul> : <p className="muted-copy">{canUseFiles ? "No files yet. Upload briefs, references or finished work here." : "Files are shared with the task assignee, admins and the client."}</p>}
           </section>
+          {canSubmitForReview ? <section className="task-submit-review" aria-label="Submit for review">
+            <strong>Ready for approval?</strong>
+            <p>Attach your finished files and send the task to an admin or the client to approve.</p>
+            <div className="task-submit-row"><label className="button-secondary attach-control"><Paperclip aria-hidden="true" /> {submitFiles.length ? `${submitFiles.length} file${submitFiles.length === 1 ? "" : "s"} selected` : "Add final files"}<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,text/plain,video/mp4,video/webm" disabled={busy} onChange={(event) => { setSubmitFiles(Array.from(event.target.files || [])); event.currentTarget.value = "" }} /></label><button className="button-primary" type="button" disabled={busy} onClick={() => void submitForReview()}>{busy ? "Submitting…" : "Submit for review"}</button></div>
+          </section> : null}
+          <section className="task-time" aria-label="Time spent">
+            <div className="task-files-heading"><span>Time spent · {Math.floor(totalMinutes / 60)}h {totalMinutes % 60}m</span></div>
+            {canLogTime ? <div className="task-time-form"><label><span className="sr-only">Hours</span><input type="number" min="0" max="24" step="1" inputMode="numeric" placeholder="h" value={timeHours} onChange={(event) => setTimeHours(event.target.value)} /></label><label><span className="sr-only">Minutes</span><input type="number" min="0" max="59" step="5" inputMode="numeric" placeholder="min" value={timeMinutes} onChange={(event) => setTimeMinutes(event.target.value)} /></label><label className="task-time-note"><span className="sr-only">What did you work on?</span><input type="text" maxLength={300} placeholder="What did you work on? (optional)" value={timeNote} onChange={(event) => setTimeNote(event.target.value)} /></label><button className="button-secondary" type="button" disabled={busy} onClick={() => void logTime()}>Log time</button></div> : null}
+            {timeLogs.length ? <ul className="task-time-list">{[...timeLogs].reverse().slice(0, 8).map((entry) => <li key={entry.id}><b>{Math.floor(entry.minutes / 60) ? `${Math.floor(entry.minutes / 60)}h ` : ""}{entry.minutes % 60 ? `${entry.minutes % 60}m` : ""}</b><span>{entry.name || "Team"}{entry.note ? ` · ${entry.note}` : ""}</span><small>{entry.date}</small></li>)}</ul> : <p className="muted-copy">No time logged yet.</p>}
+          </section>
           {recordText(task, "changeReason") ? <div className="task-feedback"><strong>Requested changes</strong><p>{recordText(task, "changeReason")}</p></div> : null}
           {task.data.needsAttention === true ? <div className="task-feedback task-concern-flag"><strong>Needs attention</strong><p>{String(task.data.attentionReason || "A teammate raised a concern.")}</p>{isAdmin ? <button className="button-secondary" type="button" disabled={busy} onClick={() => void crmAction({ action: "resolveConcern", id: task.id }).then(refreshCrm).catch((cause) => setError(cause instanceof Error ? cause.message : "The concern could not be resolved."))}>Resolve concern</button> : null}</div> : null}
           {recordText(task, "completedOn") ? <div className="task-completed-note">Completed {recordText(task, "completedOn")}{recordText(task, "approvedBy") ? ` · approved by ${recordText(task, "approvedBy")}` : ""}</div> : null}
           {(isClient || isAdmin) && recordText(task, "status") === "In review" ? <div className="client-review-actions"><p>{isAdmin ? `${task.workerName || task.assignee || "The team"} submitted this work for review. Approve it to count it as a completed task, or send it back with changes.` : "Review the submitted work and approve it or request a change."}</p><button className="button-primary" type="button" disabled={busy} onClick={() => void moveStatus("Complete")}>Approve and complete</button><button className="button-secondary" type="button" disabled={busy} onClick={() => setShowChangeForm((value) => !value)}>Request changes</button>{showChangeForm ? <div className="inline-form"><label htmlFor="task-change-reason">What needs to change?</label><textarea id="task-change-reason" maxLength={2000} value={changeReason} onChange={(event) => setChangeReason(event.target.value)} /><button className="button-primary" type="button" disabled={!changeReason.trim() || busy} onClick={() => void moveStatus("In progress", changeReason.trim())}>Send request</button></div> : null}</div> : null}
-          {!isAdmin && !isClient ? <div className="task-team-note">Upload your file, then move the task to <strong>In review</strong>. It counts as complete once an admin or the client approves it.</div> : null}
+          {!isAdmin && !isClient && !canSubmitForReview ? <div className="task-team-note">Upload your file, then move the task to <strong>In review</strong>. It counts as complete once an admin or the client approves it.</div> : null}
           {state.user.role !== "owner" && state.user.role !== "admin" ? <button className="task-concern-button" type="button" onClick={() => setShowConcernForm((value) => !value)}><ShieldAlert aria-hidden="true" /> Raise a concern</button> : null}
           {showConcernForm ? <div className="inline-form"><label htmlFor="task-concern-reason">What needs attention?</label><textarea id="task-concern-reason" maxLength={2000} value={concernReason} onChange={(event) => setConcernReason(event.target.value)} /><button className="button-secondary" type="button" disabled={!concernReason.trim() || busy} onClick={() => void raiseConcern()}>Send to workspace</button></div> : null}
         </section>
@@ -332,7 +368,7 @@ export function TasksPage({ state, onCreate, onEdit }: TasksPageProps) {
   const calendarDays = Array.from({ length: 42 }, (_, index) => { const date = new Date(calendarStart); date.setDate(calendarStart.getDate() + index); return date })
 
   return <div className="overview-page workflow-page tasks-page">
-    <PageHeader eyebrow="GROWIZ MEDIA / DELIVERY" title="Tasks" description="Plan deadlines, move work through review, and keep client conversations together." actions={isAdmin || state.user.role === "client" ? <button className="button-primary" type="button" onClick={onCreate}><Plus aria-hidden="true" /> {state.user.role === "client" ? "Request a task" : "New task"}</button> : undefined} />
+    <PageHeader eyebrow="GROWIZ MEDIA / DELIVERY" title="Tasks" description="Plan deadlines, move work through review, and keep client conversations together." actions={isAdmin || state.user.role === "client" || isTeamRole(state.user.role) ? <button className="button-primary" type="button" onClick={onCreate}><Plus aria-hidden="true" /> {state.user.role === "client" ? "Request a task" : "New task"}</button> : undefined} />
     <div className="stat-grid stat-grid-tasks"><StatCard label="Open tasks" value={tasks.filter((task) => !isComplete(task)).length} detail="Across your workspace" /><StatCard label="Overdue" value={overdue.length} detail="Sorted to the top" tone={overdue.length ? "danger" : "default"} /><StatCard label="Due this week" value={tasks.filter((task) => { const days = daysUntil(dueDate(task)); return !isComplete(task) && days !== null && days >= 0 && days <= 7 }).length} detail="Coming up next" tone="warning" /><StatCard label="In review" value={tasks.filter((task) => recordText(task, "status") === "In review").length} detail="Waiting for client feedback" /></div>
     <section className="overview-panel workflow-panel">
       <div className="workflow-panel-heading"><div><h2>Task workspace</h2><p>Filter by client, owner, priority, or deadline.</p></div><div className="view-toggle task-view-toggle" role="tablist" aria-label="Task view">{viewButtons.map(({ id, label, icon: Icon }) => <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)}><Icon aria-hidden="true" />{label}</button>)}</div></div>

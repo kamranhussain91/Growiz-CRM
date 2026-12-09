@@ -1,4 +1,4 @@
-.settings-page { max-width: 720px; display: flex; flex-direction: column; gap: 18px; }
+.settings-page { max-width: 960px; display: flex; flex-direction: column; gap: 18px; }
 .settings-page .page-header { margin-bottom: 0; }
 .settings-card { padding: 22px; }
 .settings-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
@@ -19,3 +19,11 @@
 .settings-backup-list li > div > span { color: var(--muted-foreground); }
 .settings-tag { display: inline-block; border-radius: 999px; background: var(--muted); color: var(--muted-foreground); padding: 2px 8px; }
 @media (max-width: 560px) { .settings-card { padding: 16px; } .settings-backup-heading { flex-wrap: wrap; } .settings-backup-list li { align-items: flex-start; } }
+
+.settings-activity-search input { width: 100%; min-height: 36px; margin: 4px 0 10px; border: 1px solid var(--input); border-radius: 8px; background: var(--background); padding: 0 10px; color: var(--foreground); }
+.settings-activity-list { display: flex; max-height: 480px; flex-direction: column; gap: 0; margin: 0; overflow-y: auto; padding: 0; list-style: none; }
+.settings-activity-list li { display: grid; grid-template-columns: minmax(120px, 0.9fr) minmax(0, 2fr) auto; align-items: baseline; gap: 10px; border-bottom: 1px solid var(--border); padding: 8px 2px; font-size: 11px; }
+.settings-activity-list small { color: var(--muted-foreground); font-size: 9px; }
+.settings-activity-list em { color: var(--muted-foreground); font-style: normal; }
+.settings-activity-list time { color: var(--muted-foreground); font-size: 10px; white-space: nowrap; }
+@media (max-width: 640px) { .settings-activity-list li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }

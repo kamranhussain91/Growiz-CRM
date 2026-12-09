@@ -1,5 +1,5 @@
 
-import {types,workTypes,adminRoles,labels,isTeamRole,roleLabels} from './fields.mjs?v=roles-1';
+import {types,workTypes,adminRoles,labels,isTeamRole,roleLabels,canSeeCampaigns,canManageCampaigns} from './fields.mjs?v=roles-2';
 import {loadingMarkup} from './growiz-loading.mjs';
 import {isThemeChoice} from './growiz-theme.mjs';
 import {drawLegacySettings} from './growiz-settings.mjs';
@@ -59,9 +59,10 @@ const names={overview:'Overview',finance:'Finance',member:'People & access',sett
 
 const rows=k=>state.records.filter(r=>r.kind===k),find=id=>state.records.find(r=>r.id===id),admin=()=>adminRoles.includes(state.user.role);
 
-const allowed=k=>k==='overview'||k==='preferences'||(k==='finance'||k==='member'||k==='lead'||k==='settings'?admin():k==='client'?admin()||isTeamRole(state.user.role)||state.user.role==='client':k==='creatives-assets'?admin()||isTeamRole(state.user.role)||state.user.role==='client':admin()||(isTeamRole(state.user.role)&&workTypes.includes(k))||(state.user.role==='client'&&workTypes.includes(k)));
+const allowed=k=>(k!=='campaign'||canSeeCampaigns(state.user.role))&&allowedByRole(k);
+const allowedByRole=k=>k==='overview'||k==='preferences'||(k==='finance'||k==='member'||k==='lead'||k==='settings'?admin():k==='client'?admin()||isTeamRole(state.user.role)||state.user.role==='client':k==='creatives-assets'?admin()||isTeamRole(state.user.role)||state.user.role==='client':admin()||(isTeamRole(state.user.role)&&workTypes.includes(k))||(state.user.role==='client'&&workTypes.includes(k)));
 
-const writable=k=>admin()||(isTeamRole(state.user.role)&&['campaign','creative','asset'].includes(k));
+const writable=k=>admin()||(k==='campaign'?canManageCampaigns(state.user.role):isTeamRole(state.user.role)&&['creative','asset'].includes(k));
 
 const money=n=>'PKR '+Number(n).toLocaleString(undefined,{maximumFractionDigits:2});
 
@@ -393,7 +394,7 @@ function field(k,r){
 
  else if(k==='task')h=select(k,v,[['','None'],...rows('task').filter(a=>!r?.client||a.client===r.client).map(a=>[a.id,a.name])]);
 
- else if(k==='assignee')h=select(k,v,[['',r?.kind==='task'?'Unassigned (admins only)':'Unassigned'],...state.members.filter(m=>m.active&&(isTeamRole(m.role)||adminRoles.includes(m.role))).map(m=>[m.email,(m.display_name||m.email)+(adminRoles.includes(m.role)?' ('+(roleLabels[m.role]||m.role)+')':'')])]);
+ else if(k==='assignee')h=select(k,v,[['',r?.kind==='task'?'Unassigned (admins only)':r?.kind==='lead'?'No owner':'Unassigned'],...state.members.filter(m=>m.active&&(r?.kind==='lead'?adminRoles.includes(m.role):isTeamRole(m.role)||adminRoles.includes(m.role))).map(m=>[m.email,(m.display_name||m.email)+(adminRoles.includes(m.role)?' ('+(roleLabels[m.role]||m.role)+')':'')])]);
 
  else if(k==='currency')h=select(k,v||'PKR',['PKR','USD','GBP','AUD']);
 
@@ -424,7 +425,7 @@ function openForm(title,body,buttons,onSave){form.innerHTML='<div class="line"><
 async function post(data){const r=await fetch('/api?route=crm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const d=await r.json();if(!r.ok){const error=Error(d.error||'The change could not be saved.');error.status=r.status;throw error}return d}
 
 
-function editor(k,r,defaultClientId=''){if(k==='invoice'){invoiceEditor(r);return}if(['payment','expense'].includes(k)){financeRecordEditor(k,r);return}const initialRecord=r||(defaultClientId?{kind:k,name:'',client:defaultClientId,assignee:'',data:{status:types[k]?.[2]?.[0]||'',client:defaultClientId}}:null);const teamDelivery=isTeamRole(state.user.role)&&['campaign','creative','asset'].includes(k),spec=types[k],full=writable(k)||teamDelivery,limited=!!r&&((isTeamRole(state.user.role)&&k==='task')||(state.user.role==='client'&&k==='task'));const info=r?spec[3].split(',').filter(key=>!(isTeamRole(state.user.role)&&k==='task'&&['date','notes'].includes(key))&&r.data[key]!==undefined&&r.data[key]!=='').map(key=>'<p><strong>'+esc(labels[key])+'</strong><br>'+(['url','website','instagram','facebook','linkedin','tiktok'].includes(key)&&/^https?:\/\//i.test(r.data[key])?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.data[key])+'">'+esc(r.data[key])+'</a>':esc(find(r.data[key])?.name??r.data[key]))+'</p>').join(''):'';
+function editor(k,r,defaultClientId=''){if(k==='invoice'){invoiceEditor(r);return}if(['payment','expense'].includes(k)){financeRecordEditor(k,r);return}const initialRecord=r||(defaultClientId?{kind:k,name:'',client:defaultClientId,assignee:'',data:{status:types[k]?.[2]?.[0]||'',client:defaultClientId}}:null);const teamDelivery=isTeamRole(state.user.role)&&(k==='campaign'?canManageCampaigns(state.user.role):['creative','asset'].includes(k)),spec=types[k],full=writable(k)||teamDelivery,limited=!!r&&((isTeamRole(state.user.role)&&k==='task')||(state.user.role==='client'&&k==='task'));const info=r?spec[3].split(',').filter(key=>!(isTeamRole(state.user.role)&&k==='task'&&['date','notes'].includes(key))&&r.data[key]!==undefined&&r.data[key]!=='').map(key=>'<p><strong>'+esc(labels[key])+'</strong><br>'+(['url','website','instagram','facebook','linkedin','tiktok'].includes(key)&&/^https?:\/\//i.test(r.data[key])?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.data[key])+'">'+esc(r.data[key])+'</a>':esc(find(r.data[key])?.name??r.data[key]))+'</p>').join(''):'';
 
 
 const status=label('Status',select('status',r?.data.status,limited&&k==='creative'&&state.user.role==='client'?['Approved','Changes requested']:spec[2]));
@@ -591,7 +592,7 @@ function generatePassword(){
 }
 
 
-function member(m){if(m?.role==='owner'||(m?.role==='admin'&&state.user.role!=='owner')){openForm(m.role==='owner'?'Workspace owner':'Workspace administrator','<p class="profile">'+esc(m.email)+'</p>','',null);return}const selectedClients=new Set((state.assignments||[]).filter(a=>a.member_email===m?.email).map(a=>a.client_id));const assignmentOptions=rows('client').map(client=>'<label class="member-client-option"><input type="checkbox" name="assignedClient" value="'+esc(client.id)+'" '+(selectedClients.has(client.id)?'checked':'')+'><span>'+esc(client.name)+'</span></label>').join('');openForm(m?'Manage access':'Grant access',label('Sign-in email','<input name="email" type="email" required '+(m?'readonly':'')+' value="'+esc(m?.email)+'">')+label('Display name','<input name="display_name" maxlength="100" autocomplete="off" value="'+esc(m?.display_name)+'">')+label('Role',select('role',m?.role||'team',state.user.role==='owner'?[['team','Team member'],['designer','Designer'],['video_editor','Video editor'],['client','Client'],['admin','Admin']]:[['team','Team member'],['designer','Designer'],['video_editor','Video editor'],['client','Client']]))+label('Client workspace',select('client',m?.client,[['','Select client'],...rows('client').map(r=>[r.id,r.name])]))+'<fieldset class="wide member-client-assignment" id="member-client-assignment"><legend>Assigned clients</legend><div class="member-client-options">'+(assignmentOptions||'<span class="muted">Add a client record to assign access.</span>')+'</div><small class="muted">Team members can access all delivery records and files for each selected client.</small></fieldset>'+label('Account access',select('active',m&&!m.active?'Disabled':'Enabled',['Enabled','Disabled']))+
+function member(m){if(m?.role==='owner'||(m?.role==='admin'&&state.user.role!=='owner')){openForm(m.role==='owner'?'Workspace owner':'Workspace administrator','<p class="profile">'+esc(m.email)+'</p>','',null);return}const selectedClients=new Set((state.assignments||[]).filter(a=>a.member_email===m?.email).map(a=>a.client_id));const assignmentOptions=rows('client').map(client=>'<label class="member-client-option"><input type="checkbox" name="assignedClient" value="'+esc(client.id)+'" '+(selectedClients.has(client.id)?'checked':'')+'><span>'+esc(client.name)+'</span></label>').join('');openForm(m?'Manage access':'Grant access',label('Sign-in email','<input name="email" type="email" required '+(m?'readonly':'')+' value="'+esc(m?.email)+'">')+label('Display name','<input name="display_name" maxlength="100" autocomplete="off" value="'+esc(m?.display_name)+'">')+label('Role',select('role',m?.role||'team',state.user.role==='owner'?[['team','Team member'],['marketer','Marketer'],['designer','Designer'],['video_editor','Video editor'],['client','Client'],['admin','Admin']]:[['team','Team member'],['marketer','Marketer'],['designer','Designer'],['video_editor','Video editor'],['client','Client']]))+label('Client workspace',select('client',m?.client,[['','Select client'],...rows('client').map(r=>[r.id,r.name])]))+'<fieldset class="wide member-client-assignment" id="member-client-assignment"><legend>Assigned clients</legend><div class="member-client-options">'+(assignmentOptions||'<span class="muted">Add a client record to assign access.</span>')+'</div><small class="muted">Team members can access all delivery records and files for each selected client.</small></fieldset>'+label('Account access',select('active',m&&!m.active?'Disabled':'Enabled',['Enabled','Disabled']))+
 
 
  label(m?'New CRM password (optional)':'CRM password','<input type="text" name="password" minlength="8" maxlength="256" pattern=".*[0-9].*" autocomplete="off" spellcheck="false" '+(m?'':'required')+' aria-describedby="password-help">')+

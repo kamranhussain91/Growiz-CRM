@@ -5,9 +5,11 @@ import { CalendarClock, Columns3, List, Plus, Search } from "lucide-react"
 import { CrmRecord, CrmState, recordText } from "./types"
 import { crmAction, refreshCrm } from "./client-api"
 import { DataTable, DataTableColumn, DueBadge, EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
-import { isTeamRole } from "./roles"
+import { isAdminRole } from "./roles"
+import styles from "./productivity.module.css"
 
 const stages = ["New", "Contacted", "Proposal", "Won", "Lost"]
+const LOST_REASONS = ["Price too high", "No response", "Went with a competitor", "Bad timing / not ready", "Not a good fit", "Other"]
 type PipelinePageProps = {
   state: CrmState
   onCreate: () => void
@@ -89,6 +91,7 @@ function LeadDrawer({ lead, state, onClose, onEdit, onOpenClient }: {
             <div><dt>Expected value</dt><dd className="tabular-nums">{money(Number(recordText(lead, "value") || 0))}</dd></div>
             <div><dt>Follow-up</dt><dd>{dateLabel(followUp)}</dd></div>
             <div><dt>Owner</dt><dd>{owner?.display_name || lead.workerName || lead.assignee || "Unassigned"}</dd></div>
+            {recordText(lead, "status") === "Lost" ? <div><dt>Lost reason</dt><dd>{recordText(lead, "lostReason") || "Not recorded"}</dd></div> : null}
           </dl> : null}
           {tab === "Notes" ? <p className="drawer-notes">{recordText(lead, "notes") || "No notes have been added yet."}</p> : null}
           {tab === "Activity" ? activity.length ? <ol className="activity-timeline">{[...activity].reverse().map((item, index) => <li key={item.id || `${item.created}-${index}`}><span className="timeline-dot" /><div><p>{item.text || "Lead updated"}</p><small>{item.actor || "Workspace"} · {item.created ? new Date(item.created).toLocaleString() : ""}</small></div></li>)}</ol> : <EmptyState title="No activity yet" description="Lead updates and follow-ups will appear here." /> : null}
@@ -115,7 +118,8 @@ export function PipelinePage({ state, onCreate, onEdit, onOpenClient }: Pipeline
   const [error, setError] = useState("")
   const leads = useMemo(() => state.records.filter((record) => record.kind === "lead"), [state.records])
   const campaigns = useMemo(() => state.records.filter((record) => record.kind === "campaign"), [state.records])
-  const team = useMemo(() => state.members.filter((member) => member.active && isTeamRole(member.role)), [state.members])
+  // Lead owners are admins: only admins can see the pipeline.
+  const team = useMemo(() => state.members.filter((member) => member.active && isAdminRole(member.role)), [state.members])
   const selectedLead = leads.find((record) => record.id === selectedId) || null
   const visible = useMemo(() => leads.filter((lead) => {
     const campaign = state.records.find((record) => record.id === recordText(lead, "campaign"))
@@ -129,12 +133,17 @@ export function PipelinePage({ state, onCreate, onEdit, onOpenClient }: Pipeline
   const wonValue = leads.filter((lead) => recordText(lead, "status") === "Won").reduce((sum, lead) => sum + Number(recordText(lead, "value") || 0), 0)
   const dueCount = leads.filter((lead) => { const days = daysUntil(recordText(lead, "followUp")); return days !== null && days <= 0 && !["Won", "Lost"].includes(recordText(lead, "status")) }).length
 
-  async function moveLead(lead: CrmRecord, nextStatus: string) {
+  const [lostLead, setLostLead] = useState<CrmRecord | null>(null)
+  const [lostChoice, setLostChoice] = useState(LOST_REASONS[0])
+  const [lostDetail, setLostDetail] = useState("")
+
+  async function moveLead(lead: CrmRecord, nextStatus: string, lostReason = "") {
     if (recordText(lead, "status") === nextStatus) return
+    if (nextStatus === "Lost" && !lostReason) { setLostLead(lead); setLostChoice(LOST_REASONS[0]); setLostDetail(""); return }
     setSavingId(lead.id)
     setError("")
     try {
-      await crmAction({ id: lead.id, version: lead.version, kind: "lead", name: lead.name, assignee: lead.assignee || "", data: { ...lead.data, status: nextStatus } })
+      await crmAction({ id: lead.id, version: lead.version, kind: "lead", name: lead.name, assignee: lead.assignee || "", data: { ...lead.data, status: nextStatus, ...(lostReason ? { lostReason } : {}) } })
       await refreshCrm()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The lead stage could not be updated.")
@@ -194,6 +203,16 @@ export function PipelinePage({ state, onCreate, onEdit, onOpenClient }: Pipeline
         {visible.length === 0 && view === "board" ? <EmptyState title="No leads match these filters" description="Clear a filter or add a new lead to get started." action={<button className="button-secondary" type="button" onClick={onCreate}><Plus aria-hidden="true" /> Add lead</button>} /> : null}
       </section>
       {selectedLead ? <LeadDrawer lead={selectedLead} state={state} onClose={() => setSelectedId("")} onEdit={(lead) => { setSelectedId(""); onEdit(lead) }} onOpenClient={onOpenClient} /> : null}
+      {lostLead ? <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLostLead(null) }}>
+        <section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="lost-title">
+          <header className={styles.modalHeader}><div><p className="page-eyebrow">PIPELINE</p><h2 id="lost-title">Why was {lostLead.name} lost?</h2></div></header>
+          <form className={styles.modalBody} onSubmit={(event) => { event.preventDefault(); const lead = lostLead; const reason = [lostChoice, lostDetail.trim()].filter(Boolean).join(": "); setLostLead(null); void moveLead(lead, "Lost", reason) }}>
+            <label className={styles.fieldLabel}>Reason<select value={lostChoice} onChange={(event) => setLostChoice(event.target.value)}>{LOST_REASONS.map((reason) => <option key={reason}>{reason}</option>)}</select></label>
+            <label className={styles.fieldLabel}>Details (optional)<textarea rows={3} maxLength={500} value={lostDetail} onChange={(event) => setLostDetail(event.target.value)} placeholder="e.g. Budget is PKR 20k/month, our Starter is 25k" /></label>
+            <footer className={styles.modalActions}><button className="button-secondary" type="button" onClick={() => setLostLead(null)}>Cancel</button><button className="button-primary" type="submit">Mark as lost</button></footer>
+          </form>
+        </section>
+      </div> : null}
     </div>
   )
 }

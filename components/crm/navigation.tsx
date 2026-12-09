@@ -28,7 +28,7 @@ import type { NotificationItem } from "./productivity-data"
 import { NotificationPanel } from "./notifications"
 import { showToast } from "./feedback"
 import styles from "./productivity.module.css"
-import { isTeamRole, ROLE_LABELS } from "./roles"
+import { canSeeCampaigns, isTeamRole, ROLE_LABELS } from "./roles"
 
 const sections = [
   {
@@ -73,6 +73,7 @@ function canSeeItem(id: string, role: CrmRole) {
   if (id === "overview") return true
   if (id === "finance" || id === "member" || id === "lead" || id === "settings") return role === "owner" || role === "admin"
   if (id === "client") return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"
+  if (id === "campaign") return canSeeCampaigns(role)
   return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"
 }
 
@@ -136,14 +137,14 @@ export function Sidebar({ user, activeRoute, collapsed, mobileOpen, overdueTasks
                     className={`nav-item ${selected ? "on" : ""}`}
                     type="button"
                     aria-current={selected ? "page" : undefined}
-                    aria-label={`${item.label}${badge ? `, ${badge} overdue` : ""}`}
-                    title={item.label}
+                    aria-label={`${item.id === "client" && user.role === "client" ? "My business" : item.label}${badge ? `, ${badge} overdue` : ""}`}
+                    title={item.id === "client" && user.role === "client" ? "My business" : item.label}
                     onPointerEnter={(event) => { if (event.pointerType === "mouse") onPrefetch(item.id) }}
                     onFocus={() => onPrefetch(item.id)}
                     onClick={() => onNavigate(item.id)}
                   >
                     <Icon aria-hidden="true" strokeWidth={1.6} />
-                    <span>{item.label}</span>
+                    <span>{item.id === "client" && user.role === "client" ? "My business" : item.label}</span>
                     {badge > 0 ? <span className="nav-count" aria-hidden="true">{badge > 99 ? "99+" : badge}</span> : null}
                   </button>
                 )

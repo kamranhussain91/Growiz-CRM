@@ -7,7 +7,7 @@ import { crmAction, refreshCrm } from "./client-api"
 import { uploadGrowizFile } from "./file-upload"
 import { CrmRecord, CrmState, recordText } from "./types"
 import { EmptyState, StatusBadge } from "./design-system"
-import { isTeamRole } from "./roles"
+import { canSeeCampaigns, isTeamRole } from "./roles"
 
 type AssetFile = { id: string; name: string; type: string; size: number; version?: number; uploadedAt?: number; uploader?: string; visibility?: string; purpose?: "comment" | "version" }
 type AssetComment = { id: string; text: string; author: string; role: string; created: number; pinned?: boolean; notifyTeam?: boolean; attachmentId?: string; attachmentName?: string }
@@ -215,7 +215,7 @@ export function AssetDetailDrawer({ record, state, onClose, onEdit, mockPreview 
               <div><dt>Size</dt><dd>{latest ? humanSize(latest.size) : safeHttps(recordText(current, "url")) ? "External link" : "—"}</dd></div>
               <div><dt>Uploader</dt><dd>{latest?.uploader || current.workerName || current.assignee || "Workspace"}</dd></div>
               <div><dt>Updated</dt><dd>{formatDate(latest?.uploadedAt || (typeof current.data.updatedAt === "number" ? current.data.updatedAt : recordText(current, "date")))}</dd></div>
-              <div><dt>Linked campaign</dt><dd>{campaign?.name || "—"}</dd></div>
+              {canSeeCampaigns(state.user.role) ? <div><dt>Linked campaign</dt><dd>{campaign?.name || "—"}</dd></div> : null}
               <div><dt>Linked task</dt><dd>{linkedTask?.name || "—"}</dd></div>
               {safeHttps(recordText(current, "url")) ? <div className="asset-metadata-link"><dt>External URL</dt><dd><a href={safeHttps(recordText(current, "url"))} target="_blank" rel="noopener noreferrer">Open HTTPS link <ArrowUpRight aria-hidden="true" /></a></dd></div> : null}
               <div className="asset-metadata-notes"><dt>Notes</dt><dd>{recordText(current, "notes") || "No notes"}</dd></div>

@@ -12,6 +12,8 @@ export const notificationPreferenceLabels = [
   ["paymentReminder", "Invoice payment reminders", "When a payment reminder is sent to your client."],
   ["paymentReported", "Payment reported", "When a client reports a bank transfer."],
   ["paymentConfirmed", "Payment confirmed", "When a reported or online payment is confirmed."],
+  ["meetingReminder", "Meeting reminders", "The day before a meeting you are invited to."],
+  ["recurringReminder", "Recurring expense reminders", "When a recurring expense is due again (admins)."],
 ] as const
 
 export function localDateKey(value = new Date()) {

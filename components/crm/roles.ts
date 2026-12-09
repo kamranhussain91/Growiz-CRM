@@ -1,17 +1,19 @@
 import type { CrmRole } from "./types"
 
 /** Roles that deliver client work. They only see their assigned clients and never see finance. */
-export const TEAM_ROLES = ["team", "designer", "video_editor"] as const
+export const TEAM_ROLES = ["team", "marketer", "designer", "video_editor"] as const
+/** Creative-only roles: no campaigns, ad budgets or client contact details. */
+export const CREATIVE_ROLES = ["designer", "video_editor"] as const
 export const ADMIN_ROLES = ["owner", "admin"] as const
 
 export const ROLE_LABELS: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
   team: "Team member",
+  marketer: "Marketer",
   designer: "Designer",
   video_editor: "Video editor",
   client: "Client",
-  finance: "Finance",
 }
 
 export function isTeamRole(role: CrmRole | undefined | null) {
@@ -40,4 +42,17 @@ export function isAssignableRole(role: CrmRole | undefined | null) {
 export function assigneeLabel(member: { email: string; display_name?: string | null; role: CrmRole }) {
   const name = member.display_name || member.email
   return isAdminRole(member.role) ? `${name} (${roleLabel(member.role)})` : name
+}
+
+export function isCreativeRole(role: CrmRole | undefined | null) {
+  return (CREATIVE_ROLES as readonly string[]).includes(String(role || ""))
+}
+
+/** Campaigns (and ad budgets) are hidden from designers and video editors. */
+export function canSeeCampaigns(role: CrmRole | undefined | null) {
+  return isAdminRole(role) || role === "client" || (isTeamRole(role) && !isCreativeRole(role))
+}
+
+export function canManageCampaigns(role: CrmRole | undefined | null) {
+  return isAdminRole(role) || role === "team" || role === "marketer"
 }

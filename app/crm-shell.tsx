@@ -11,7 +11,7 @@ import { showToast, ToastViewport } from "@/components/crm/feedback"
 import { buildNotifications, localDateKey } from "@/components/crm/productivity-data"
 import type { NotificationItem } from "@/components/crm/productivity-data"
 import { crmAction, prefetchFinanceLedger } from "@/components/crm/client-api"
-import { isTeamRole } from "@/components/crm/roles"
+import { canSeeCampaigns, isTeamRole } from "@/components/crm/roles"
 
 const tabModules: Record<string, () => Promise<unknown>> = {}
 
@@ -190,7 +190,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v4"
+    script.src = "/ui.mjs?v=crm-workspace-v5"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 
@@ -246,7 +246,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   function createRecord(kind: string, clientId?: string) {
     // Tasks use the React form so admins and clients can attach files while creating them.
     if (kind === "task") {
-      if (crm && (["owner", "admin"].includes(crm.user.role) || crm.user.role === "client")) setTaskDialogClient(clientId || "")
+      if (crm && (["owner", "admin"].includes(crm.user.role) || crm.user.role === "client" || isTeamRole(crm.user.role))) setTaskDialogClient(clientId || "")
       return
     }
     window.GROWIZ_CREATE_RECORD?.(kind, clientId)
@@ -296,11 +296,11 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
     await window.GROWIZ_REFRESH?.()
   }, [])
 
-  const activeLabel = routeLabels[route] || "Workspace"
+  const activeLabel = route === "client" && crm?.user.role === "client" ? "My business" : routeLabels[route] || "Workspace"
   const user = crm?.user
   const linkedBillingClient = selectedRecord?.kind === "invoice" ? crm?.records.find((item) => item.kind === "client" && item.id === selectedRecord.client) : undefined
   const showOverview = Boolean(crm && route === "overview" && !locked)
-  const showCampaigns = Boolean(crm && route === "campaign" && !locked)
+  const showCampaigns = Boolean(crm && route === "campaign" && canSeeCampaigns(crm.user.role) && !locked)
   const showAssets = Boolean(crm && route === "creatives-assets" && !locked)
   const showPipeline = Boolean(crm && route === "lead" && !locked)
   const showClients = Boolean(crm && route === "client" && !locked)
@@ -339,7 +339,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
           {!crm && !error && !locked ? <GrowizLoading kind="workspace" /> : null}
           <div id="app" className="app-view" aria-live="polite" aria-busy={!crm && !locked} hidden={!locked && (!crm || showOverview || showCampaigns || showAssets || showPipeline || showClients || showTasks || showPeople || showPreferences || showFinance || showSettings)} />
           <Suspense fallback={<GrowizLoading />}>
-          {showOverview && crm ? <Overview state={crm} onNavigate={navigate} onOpenRecord={openRecord} onOpenClientMeetings={openClientMeetings} /> : null}
+          {showOverview && crm ? <Overview state={crm} onNavigate={navigate} onOpenRecord={openRecord} onOpenClientMeetings={openClientMeetings} onRequestTask={crm.user.role === "client" ? () => createRecord("task", crm.user.client || "") : undefined} /> : null}
           {showCampaigns && crm ? <CampaignsPage state={crm} onCreate={(kind) => createRecord(kind)} onEdit={editRecord} /> : null}
           {showAssets && crm ? <CreativeAssetsPage state={crm} onEdit={editRecord} clientFilterId={clientFilterId} /> : null}
           {showPipeline && crm ? <PipelinePage state={crm} onCreate={() => createRecord("lead")} onEdit={editRecord} onOpenClient={openClientHub} /> : null}

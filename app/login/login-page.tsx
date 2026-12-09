@@ -97,7 +97,7 @@ export default function LoginPage() {
             </Button>
           </form>
         </section>
-        <p className="login-footer">Need access? <strong>Contact your administrator.</strong></p>
+        <p className="login-footer"><a href="/reset">Forgot password?</a> · Need access? <strong>Contact your administrator.</strong></p>
       </div>
     </main>
   )

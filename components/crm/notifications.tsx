@@ -11,7 +11,7 @@ import { EmptyState, PageHeader } from "./design-system"
 import styles from "./productivity.module.css"
 import { canSeeBilling } from "./roles"
 
-const BILLING_PREFERENCES = ["invoiceIssued", "paymentReminder", "paymentReported", "paymentConfirmed"]
+const BILLING_PREFERENCES = ["invoiceIssued", "paymentReminder", "paymentReported", "paymentConfirmed", "recurringReminder"]
 
 type NotificationPanelProps = {
   items: NotificationItem[]

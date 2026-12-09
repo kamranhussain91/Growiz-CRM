@@ -17,6 +17,7 @@ type OverviewProps = {
   onNavigate: (route: string) => void
   onOpenRecord: (record: CrmRecord) => void
   onOpenClientMeetings: (clientId: string) => void
+  onRequestTask?: () => void
 }
 
 const OverviewChart = lazy(() => import("./overview-charts"))
@@ -216,7 +217,8 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
     const overdue = assigned.filter(isOverdueTask).length
     const completed = assigned.filter(isComplete).length
     const inReview = assigned.filter((task) => rowStatus(task).toLowerCase() === "in review").length
-    return { name: member.display_name || member.email, email: member.email, role: roleLabel(member.role), open: assigned.length - completed, completed, inReview, overdue, total: assigned.length, percent: assigned.length ? Math.round(completed / assigned.length * 100) : 0 }
+    const minutes = tasks.reduce((sum, task) => sum + (Array.isArray(task.data.timeLogs) ? (task.data.timeLogs as Array<{ email?: string; minutes?: number }>).filter((entry) => entry.email === member.email).reduce((total, entry) => total + Number(entry.minutes || 0), 0) : 0), 0)
+    return { name: member.display_name || member.email, email: member.email, role: roleLabel(member.role), open: assigned.length - completed, completed, inReview, overdue, total: assigned.length, minutes, percent: assigned.length ? Math.round(completed / assigned.length * 100) : 0 }
   }).sort((left, right) => right.total - left.total)
   const recentRecords = records.slice(0, 5)
 
@@ -284,13 +286,13 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
               <div className="workload-copy">
                 <span className="workload-name"><strong>{member.name}</strong><small>{member.role}</small></span>
                 <div className="progress-track" role="progressbar" aria-label={`${member.name} task completion`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={member.percent}><span style={{ width: `${member.percent}%` }} /></div>
-                <span className="workload-breakdown">{member.completed}/{member.total} complete · {member.open} open{member.inReview ? ` · ${member.inReview} awaiting approval` : ""}{member.overdue ? <b className="text-danger"> · {member.overdue} overdue</b> : null}</span>
+                <span className="workload-breakdown">{member.completed}/{member.total} complete · {member.open} open{member.inReview ? ` · ${member.inReview} awaiting approval` : ""}{member.minutes ? ` · ${Math.floor(member.minutes / 60)}h ${member.minutes % 60}m logged` : ""}{member.overdue ? <b className="text-danger"> · {member.overdue} overdue</b> : null}</span>
               </div>
               <span className="workload-percent">{member.percent}%</span>
             </div>
           ))}</div> : <EmptyState title="No team members yet" description="Add team members, designers or video editors in People & access." />}
         </Panel>
-        <Panel title="Recent records" detail="Latest workspace updates" action={<button type="button" className="inline-action" onClick={() => onNavigate("overview")}>View all</button>}>
+        <Panel title="Recent records" detail="Latest workspace updates" action={<button type="button" className="inline-action" onClick={() => onNavigate("task")}>Open tasks</button>}>
           {recentRecords.length ? <div className="overview-record-list">{recentRecords.map((record) => <RecordLine key={record.id} record={record} onOpen={onOpenRecord} />)}</div> : <EmptyState title="No activity yet" description="New workspace records will appear here." />}
         </Panel>
       </div>
@@ -364,7 +366,7 @@ function TeamOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }:
   )
 }
 
-function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }: OverviewProps) {
+function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings, onRequestTask }: OverviewProps) {
   const records = state.records
   const business = records.find((record) => record.kind === "client")
   const tasks = records.filter((record) => record.kind === "task")
@@ -407,7 +409,7 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings 
 
   return (
     <div className="overview-page">
-      <PageHeader title={business?.name || "Your workspace"} description="Your team&apos;s work, campaign results, and billing at a glance." actions={business?.data.website ? <a className="button-secondary" href={String(business.data.website)} target="_blank" rel="noreferrer">Business website</a> : undefined} />
+      <PageHeader title={business?.name || "Your workspace"} description="Your team&apos;s work, campaign results, and billing at a glance." actions={<>{onRequestTask ? <button className="button-primary" type="button" onClick={onRequestTask}>Request a task</button> : null}{business?.data.website ? <a className="button-secondary" href={String(business.data.website)} target="_blank" rel="noreferrer">Business website</a> : null}</>} />
       <Panel title="Needs your attention" detail="Reviews and payments that need a response" className="attention-panel client-attention-panel">
         {attention.length ? <div className="attention-list">{attention.map(({ record, title, detail }) => (
           <button type="button" key={`${record.id}-${title}`} className="attention-row" onClick={() => onOpenRecord(record)}>
@@ -441,7 +443,9 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings 
             const clicks = Number(recordText(record, "clicks") || 0)
             const results = Number(recordText(record, "results") || 0)
             const ctr = impressions ? (clicks / impressions * 100).toFixed(2) : "0.00"
-            return <button type="button" className="campaign-performance-row" key={record.id} onClick={() => onOpenRecord(record)}><span><strong>{record.name}</strong><small>{recordText(record, "platform") || "Campaign"} · {rowStatus(record)}</small></span><span><b>{impressions.toLocaleString()}</b><small>Impressions</small></span><span><b>{clicks.toLocaleString()}</b><small>Clicks</small></span><span><b>{results.toLocaleString()}</b><small>Results</small></span><span><b>{ctr}%</b><small>CTR</small></span></button>
+            // Spend is only sent to clients when an admin shares the budget for this campaign.
+            const spend = record.data.spend === undefined ? null : Number(recordText(record, "spend") || 0)
+            return <button type="button" className="campaign-performance-row" key={record.id} onClick={() => onOpenRecord(record)}><span><strong>{record.name}</strong><small>{recordText(record, "platform") || "Campaign"} · {rowStatus(record)}</small></span><span><b>{impressions.toLocaleString()}</b><small>Impressions</small></span><span><b>{clicks.toLocaleString()}</b><small>Clicks</small></span><span><b>{results.toLocaleString()}</b><small>Results</small></span><span><b>{ctr}%</b><small>CTR</small></span>{spend !== null && results ? <span><b>PKR {Math.round(spend / results).toLocaleString()}</b><small>Cost / result</small></span> : null}</button>
           })}</div> : <EmptyState title="No campaign results yet" description="When campaigns report results they will show here." />}
         </Panel>
         <Panel title="Latest creative & assets" detail="Recent materials shared with your team" action={<button type="button" className="inline-action" onClick={() => onNavigate("creatives-assets")}>View all</button>}>
@@ -455,8 +459,8 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings 
   )
 }
 
-export function Overview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }: OverviewProps) {
-  if (state.user.role === "client") return <ClientOverview state={state} onNavigate={onNavigate} onOpenRecord={onOpenRecord} onOpenClientMeetings={onOpenClientMeetings} />
+export function Overview({ state, onNavigate, onOpenRecord, onOpenClientMeetings, onRequestTask }: OverviewProps) {
+  if (state.user.role === "client") return <ClientOverview state={state} onNavigate={onNavigate} onOpenRecord={onOpenRecord} onOpenClientMeetings={onOpenClientMeetings} onRequestTask={onRequestTask} />
   if (isTeamRole(state.user.role)) return <TeamOverview state={state} onNavigate={onNavigate} onOpenRecord={onOpenRecord} onOpenClientMeetings={onOpenClientMeetings} />
   return <OwnerOverview state={state} onNavigate={onNavigate} onOpenRecord={onOpenRecord} onOpenClientMeetings={onOpenClientMeetings} />
 }
