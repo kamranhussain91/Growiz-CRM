@@ -2304,3 +2304,9 @@ html:has(.login-page) { background: #F7F6FB; }
 .invoice-paper-footer { justify-content: center; text-align: center; }
 .asset-folder-wrap .asset-folder-card { padding-right: 44px; }
 .invoice-status-select { max-width: none; }
+
+/* Team progress (owner/admin overview) */
+.workload-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.workload-name small { color: var(--muted-foreground); font-size: 10px; white-space: nowrap; }
+.workload-breakdown { color: var(--muted-foreground); font-size: 10px; }
+.workload-percent { min-width: 36px; font-size: 12px; font-weight: 600; text-align: right; }

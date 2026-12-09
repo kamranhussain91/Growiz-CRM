@@ -11,6 +11,7 @@ import { showToast, ToastViewport } from "@/components/crm/feedback"
 import { buildNotifications, localDateKey } from "@/components/crm/productivity-data"
 import type { NotificationItem } from "@/components/crm/productivity-data"
 import { crmAction, prefetchFinanceLedger } from "@/components/crm/client-api"
+import { isTeamRole } from "@/components/crm/roles"
 
 const tabModules: Record<string, () => Promise<unknown>> = {}
 
@@ -149,7 +150,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   const overdueInvoices = useMemo(() => crm?.records.filter(isOverdueInvoice).length || 0, [crm])
   const canEditSelected = Boolean(selectedRecord && crm && (
     crm.user.role === "owner" || crm.user.role === "admin" ||
-    (crm.user.role === "team" && ["task", "campaign", "creative", "asset"].includes(selectedRecord.kind)) ||
+    (isTeamRole(crm.user.role) && ["task", "campaign", "creative", "asset"].includes(selectedRecord.kind)) ||
     (crm.user.role === "client" && selectedRecord.kind === "task")
   ))
 
@@ -187,7 +188,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v3"
+    script.src = "/ui.mjs?v=crm-workspace-v4"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 

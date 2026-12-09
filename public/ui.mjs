@@ -1,5 +1,5 @@
 
-import {types,workTypes,adminRoles,labels} from './fields.mjs';
+import {types,workTypes,adminRoles,labels,isTeamRole,roleLabels} from './fields.mjs?v=roles-1';
 import {loadingMarkup} from './growiz-loading.mjs';
 import {isThemeChoice} from './growiz-theme.mjs';
 import {drawLegacySettings} from './growiz-settings.mjs';
@@ -59,9 +59,9 @@ const names={overview:'Overview',finance:'Finance',member:'People & access',sett
 
 const rows=k=>state.records.filter(r=>r.kind===k),find=id=>state.records.find(r=>r.id===id),admin=()=>adminRoles.includes(state.user.role);
 
-const allowed=k=>k==='overview'||k==='preferences'||(k==='finance'||k==='member'||k==='lead'||k==='settings'?admin():k==='client'?admin()||state.user.role==='team'||state.user.role==='client':k==='creatives-assets'?admin()||state.user.role==='team'||state.user.role==='client':admin()||(state.user.role==='team'&&workTypes.includes(k))||(state.user.role==='client'&&workTypes.includes(k)));
+const allowed=k=>k==='overview'||k==='preferences'||(k==='finance'||k==='member'||k==='lead'||k==='settings'?admin():k==='client'?admin()||isTeamRole(state.user.role)||state.user.role==='client':k==='creatives-assets'?admin()||isTeamRole(state.user.role)||state.user.role==='client':admin()||(isTeamRole(state.user.role)&&workTypes.includes(k))||(state.user.role==='client'&&workTypes.includes(k)));
 
-const writable=k=>admin()||(state.user.role==='team'&&['campaign','creative','asset'].includes(k));
+const writable=k=>admin()||(isTeamRole(state.user.role)&&['campaign','creative','asset'].includes(k));
 
 const money=n=>'PKR '+Number(n).toLocaleString(undefined,{maximumFractionDigits:2});
 
@@ -349,7 +349,7 @@ function displayLegacyRows(container,items,emptyLabel){
  if(items.length){append();more.onclick=append}else{entries.innerHTML=empty(emptyLabel);more.hidden=true}
 }
 
-function list(){const k=section==='finance'?financeTab:section,s=query.toLowerCase();if(k==='member'){$('#list').innerHTML=state.members.filter(m=>m.email.includes(s)).map(m=>{const count=(state.assignments||[]).filter(a=>a.member_email===m.email).length;return '<button class="row person" data-email="'+esc(m.email)+'"><span class="icon" aria-hidden="true">'+(roleIcons[m.role]||icons.member)+'</span><span class="person-name"><strong>'+esc(m.email)+'</strong><small>'+esc(m.role)+(m.role==='team'?' · '+count+' assigned client'+(count===1?'':'s'):'')+'</small></span><span class="access-state '+(m.active?'enabled':'disabled')+'">'+(m.active?'Enabled':'Disabled')+'</span></button>'}).join('')||empty('No matching people.');return}const matches=rows(k).filter(r=>(!clientFilter||r.client===clientFilter)&&(r.name+' '+(r.clientName||find(r.client)?.name||'')).toLowerCase().includes(s)&&(!filter||(k==='invoice'?invoiceStatus(r):r.data.status)===filter));
+function list(){const k=section==='finance'?financeTab:section,s=query.toLowerCase();if(k==='member'){$('#list').innerHTML=state.members.filter(m=>m.email.includes(s)).map(m=>{const count=(state.assignments||[]).filter(a=>a.member_email===m.email).length;return '<button class="row person" data-email="'+esc(m.email)+'"><span class="icon" aria-hidden="true">'+(roleIcons[m.role]||icons.member)+'</span><span class="person-name"><strong>'+esc(m.email)+'</strong><small>'+esc(m.role)+(isTeamRole(m.role)?' · '+count+' assigned client'+(count===1?'':'s'):'')+'</small></span><span class="access-state '+(m.active?'enabled':'disabled')+'">'+(m.active?'Enabled':'Disabled')+'</span></button>'}).join('')||empty('No matching people.');return}const matches=rows(k).filter(r=>(!clientFilter||r.client===clientFilter)&&(r.name+' '+(r.clientName||find(r.client)?.name||'')).toLowerCase().includes(s)&&(!filter||(k==='invoice'?invoiceStatus(r):r.data.status)===filter));
 
 
  if(k==='task'&&state.user.role!=='client'){
@@ -393,11 +393,11 @@ function field(k,r){
 
  else if(k==='task')h=select(k,v,[['','None'],...rows('task').filter(a=>!r?.client||a.client===r.client).map(a=>[a.id,a.name])]);
 
- else if(k==='assignee')h=select(k,v,[['','Unassigned'],...state.members.filter(m=>m.active&&m.role==='team').map(m=>[m.email,m.display_name||m.email])]);
+ else if(k==='assignee')h=select(k,v,[['','Unassigned'],...state.members.filter(m=>m.active&&isTeamRole(m.role)).map(m=>[m.email,m.display_name||m.email])]);
 
  else if(k==='currency')h=select(k,v||'PKR',['PKR','USD','GBP','AUD']);
 
- else if(k==='priority')h=select(k,v,['Low','Medium','High','Urgent']);
+ else if(k==='priority')h=select(k,v,[['','Normal'],'Low','Medium','High','Urgent']);
 
  else if(k==='type')h=select(k,v,['Creative','Campaign','Reporting','Strategy','Client approval','Other']);
 
@@ -413,6 +413,7 @@ function field(k,r){
 
  else{const num=['amount','spend','impressions','clicks','results','budget','discount','taxRate','value'].includes(k),date=['date','startDate','endDate','dueDate','completedOn','followUp'].includes(k),url=['website','instagram','facebook','linkedin','tiktok','url','displayUrl','destinationUrl','utmUrl','paymentUrl'].includes(k),whole=['impressions','clicks','results'].includes(k);h='<input name="'+k+'" type="'+(num?'number':url?'url':k==='phone'?'tel':date?'date':k==='email'?'email':'text')+'" '+(num?'min="0" '+(k==='taxRate'?'max="100" ':'')+'step="'+(whole?'1':'0.01')+'"':'')+' '+(k==='amount'?'required':'')+' value="'+esc(v)+'">'}
 
+ if(r?.kind==='client'&&['contact','email'].includes(k))h=h.replace('<input ','<input required ');
  return label(k==='amount'&&r?.kind==='bank'?'Opening balance (PKR)':labels[k]||k,h,['notes','url','social','audience','adCopy'].includes(k))
 
 }
@@ -423,13 +424,13 @@ function openForm(title,body,buttons,onSave){form.innerHTML='<div class="line"><
 async function post(data){const r=await fetch('/api?route=crm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const d=await r.json();if(!r.ok){const error=Error(d.error||'The change could not be saved.');error.status=r.status;throw error}return d}
 
 
-function editor(k,r,defaultClientId=''){if(k==='invoice'){invoiceEditor(r);return}if(['payment','expense'].includes(k)){financeRecordEditor(k,r);return}const initialRecord=r||(defaultClientId?{kind:k,name:'',client:defaultClientId,assignee:'',data:{status:types[k]?.[2]?.[0]||'',client:defaultClientId}}:null);const teamDelivery=state.user.role==='team'&&['campaign','creative','asset'].includes(k),spec=types[k],full=writable(k)||teamDelivery,limited=!!r&&((state.user.role==='team'&&k==='task')||(state.user.role==='client'&&k==='task'));const info=r?spec[3].split(',').filter(key=>!(state.user.role==='team'&&k==='task'&&['date','notes'].includes(key))&&r.data[key]!==undefined&&r.data[key]!=='').map(key=>'<p><strong>'+esc(labels[key])+'</strong><br>'+(['url','website','instagram','facebook','linkedin','tiktok'].includes(key)&&/^https?:\/\//i.test(r.data[key])?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.data[key])+'">'+esc(r.data[key])+'</a>':esc(find(r.data[key])?.name??r.data[key]))+'</p>').join(''):'';
+function editor(k,r,defaultClientId=''){if(k==='invoice'){invoiceEditor(r);return}if(['payment','expense'].includes(k)){financeRecordEditor(k,r);return}const initialRecord=r||(defaultClientId?{kind:k,name:'',client:defaultClientId,assignee:'',data:{status:types[k]?.[2]?.[0]||'',client:defaultClientId}}:null);const teamDelivery=isTeamRole(state.user.role)&&['campaign','creative','asset'].includes(k),spec=types[k],full=writable(k)||teamDelivery,limited=!!r&&((isTeamRole(state.user.role)&&k==='task')||(state.user.role==='client'&&k==='task'));const info=r?spec[3].split(',').filter(key=>!(isTeamRole(state.user.role)&&k==='task'&&['date','notes'].includes(key))&&r.data[key]!==undefined&&r.data[key]!=='').map(key=>'<p><strong>'+esc(labels[key])+'</strong><br>'+(['url','website','instagram','facebook','linkedin','tiktok'].includes(key)&&/^https?:\/\//i.test(r.data[key])?'<a target="_blank" rel="noopener noreferrer" href="'+esc(r.data[key])+'">'+esc(r.data[key])+'</a>':esc(find(r.data[key])?.name??r.data[key]))+'</p>').join(''):'';
 
 
 const status=label('Status',select('status',r?.data.status,limited&&k==='creative'&&state.user.role==='client'?['Approved','Changes requested']:spec[2]));
 
 
-openForm(r?r.name:'Add '+spec[1].toLowerCase(),full?'<div class="fields">'+label('Name','<input required maxlength="180" name="name" value="'+esc(r?.name)+'">',true)+status+spec[3].split(',').filter(key=>!teamDelivery||!(r&&key==='client')).map(key=>field(key,initialRecord||{kind:k,data:{}})).join('')+'</div>':(r?.clientName?'<p class="muted">'+esc(r.clientName)+'</p>':'')+info+(r&&k==='task'&&state.user.role==='team'?field('date',r)+field('notes',r):'')+(limited?status:'<span class="tag">'+esc(r.data.status)+'</span>'),(r?.kind==='lead'&&full?'<button type="button" id="convert" class="secondary">Convert to client</button>':'')+(full||limited?'<button class="primary">Save changes</button>':''),v=>post({id:r?.id,version:r?.version,kind:k,name:v.name,client:v.client,assignee:v.assignee,data:teamDelivery&&r?{...r.data,...v}:v}));
+openForm(r?r.name:'Add '+spec[1].toLowerCase(),full?'<div class="fields">'+label('Name','<input required maxlength="180" name="name" value="'+esc(r?.name)+'">',true)+status+spec[3].split(',').filter(key=>!teamDelivery||!(r&&key==='client')).map(key=>field(key,initialRecord||{kind:k,data:{}})).join('')+'</div>':(r?.clientName?'<p class="muted">'+esc(r.clientName)+'</p>':'')+info+(r&&k==='task'&&isTeamRole(state.user.role)?field('date',r)+field('notes',r):'')+(limited?status:'<span class="tag">'+esc(r.data.status)+'</span>'),(r?.kind==='lead'&&full?'<button type="button" id="convert" class="secondary">Convert to client</button>':'')+(full||limited?'<button class="primary">Save changes</button>':''),v=>post({id:r?.id,version:r?.version,kind:k,name:v.name,client:v.client,assignee:v.assignee,data:teamDelivery&&r?{...r.data,...v}:v}));
 
 
 if(k==='task'&&r){if(r.workerName)form.querySelector('.line').insertAdjacentHTML('afterend','<p class="muted">Assigned to '+esc(r.workerName)+'</p>');taskConversation(r)}
@@ -590,13 +591,13 @@ function generatePassword(){
 }
 
 
-function member(m){if(m?.role==='owner'||(m?.role==='admin'&&state.user.role!=='owner')){openForm(m.role==='owner'?'Workspace owner':'Workspace administrator','<p class="profile">'+esc(m.email)+'</p>','',null);return}const selectedClients=new Set((state.assignments||[]).filter(a=>a.member_email===m?.email).map(a=>a.client_id));const assignmentOptions=rows('client').map(client=>'<label class="member-client-option"><input type="checkbox" name="assignedClient" value="'+esc(client.id)+'" '+(selectedClients.has(client.id)?'checked':'')+'><span>'+esc(client.name)+'</span></label>').join('');openForm(m?'Manage access':'Grant access',label('Sign-in email','<input name="email" type="email" required '+(m?'readonly':'')+' value="'+esc(m?.email)+'">')+label('Display name','<input name="display_name" maxlength="100" autocomplete="off" value="'+esc(m?.display_name)+'">')+label('Role',select('role',m?.role||'team',state.user.role==='owner'?['team','client','admin']:['team','client']))+label('Client workspace',select('client',m?.client,[['','Select client'],...rows('client').map(r=>[r.id,r.name])]))+'<fieldset class="wide member-client-assignment" id="member-client-assignment"><legend>Assigned clients</legend><div class="member-client-options">'+(assignmentOptions||'<span class="muted">Add a client record to assign access.</span>')+'</div><small class="muted">Team members can access all delivery records and files for each selected client.</small></fieldset>'+label('Account access',select('active',m&&!m.active?'Disabled':'Enabled',['Enabled','Disabled']))+
+function member(m){if(m?.role==='owner'||(m?.role==='admin'&&state.user.role!=='owner')){openForm(m.role==='owner'?'Workspace owner':'Workspace administrator','<p class="profile">'+esc(m.email)+'</p>','',null);return}const selectedClients=new Set((state.assignments||[]).filter(a=>a.member_email===m?.email).map(a=>a.client_id));const assignmentOptions=rows('client').map(client=>'<label class="member-client-option"><input type="checkbox" name="assignedClient" value="'+esc(client.id)+'" '+(selectedClients.has(client.id)?'checked':'')+'><span>'+esc(client.name)+'</span></label>').join('');openForm(m?'Manage access':'Grant access',label('Sign-in email','<input name="email" type="email" required '+(m?'readonly':'')+' value="'+esc(m?.email)+'">')+label('Display name','<input name="display_name" maxlength="100" autocomplete="off" value="'+esc(m?.display_name)+'">')+label('Role',select('role',m?.role||'team',state.user.role==='owner'?[['team','Team member'],['designer','Designer'],['video_editor','Video editor'],['client','Client'],['admin','Admin']]:[['team','Team member'],['designer','Designer'],['video_editor','Video editor'],['client','Client']]))+label('Client workspace',select('client',m?.client,[['','Select client'],...rows('client').map(r=>[r.id,r.name])]))+'<fieldset class="wide member-client-assignment" id="member-client-assignment"><legend>Assigned clients</legend><div class="member-client-options">'+(assignmentOptions||'<span class="muted">Add a client record to assign access.</span>')+'</div><small class="muted">Team members can access all delivery records and files for each selected client.</small></fieldset>'+label('Account access',select('active',m&&!m.active?'Disabled':'Enabled',['Enabled','Disabled']))+
 
 
  label(m?'New CRM password (optional)':'CRM password','<input type="text" name="password" minlength="8" maxlength="256" pattern=".*[0-9].*" autocomplete="off" spellcheck="false" '+(m?'':'required')+' aria-describedby="password-help">')+
 
 
- '<div class="password-actions"><button type="button" id="generate" class="secondary">Generate password</button><button type="button" id="copy-password" class="secondary">Copy</button></div><small id="password-help" class="muted">At least 8 characters and a number. Share privately. '+(state.passwordMode==='hosted'?'Hosted users also need Site access and sign in with this email first.':'Use this password to sign in with the email above.')+'</small>','<button class="primary">Save access</button>',v=>post({...v,clients:v.role==='team'?Array.from(form.querySelectorAll('input[name="assignedClient"]:checked'),input=>input.value):[],password:v.password||undefined,active:v.active==='Enabled',action:'member'}));
+ '<div class="password-actions"><button type="button" id="generate" class="secondary">Generate password</button><button type="button" id="copy-password" class="secondary">Copy</button></div><small id="password-help" class="muted">At least 8 characters and a number. Share privately. '+(state.passwordMode==='hosted'?'Hosted users also need Site access and sign in with this email first.':'Use this password to sign in with the email above.')+'</small>','<button class="primary">Save access</button>',v=>post({...v,clients:isTeamRole(v.role)?Array.from(form.querySelectorAll('input[name="assignedClient"]:checked'),input=>input.value):[],password:v.password||undefined,active:v.active==='Enabled',action:'member'}));
 
 
  const pw=form.elements.password;if(!m)pw.value=generatePassword();
@@ -608,7 +609,7 @@ function member(m){if(m?.role==='owner'||(m?.role==='admin'&&state.user.role!=='
  $('#copy-password').onclick=async e=>{const btn=e.currentTarget;try{if(!pw.value)return;await navigator.clipboard.writeText(pw.value);btn.textContent='Copied'}catch{pw.select()}};
 
 
- const sync=()=>{const showClient=form.elements.role.value==='client',showTeam=form.elements.role.value==='team';form.elements.client.closest('label').hidden=!showClient;form.elements.client.required=showClient;$('#member-client-assignment').hidden=!showTeam};form.elements.role.onchange=sync;sync()}
+ const sync=()=>{const showClient=form.elements.role.value==='client',showTeam=isTeamRole(form.elements.role.value);form.elements.client.closest('label').hidden=!showClient;form.elements.client.required=showClient;$('#member-client-assignment').hidden=!showTeam};form.elements.role.onchange=sync;sync()}
 
 
 document.addEventListener('click',e=>{const a=e.target.closest('button');if(!a)return;if(a.hasAttribute('data-close'))dialog.close();if(a.dataset.go)go(a.dataset.go);if(a.dataset.campaignStatus!==undefined){filter=a.dataset.campaignStatus;draw()}if(a.dataset.campaignView){campaignView=a.dataset.campaignView;draw()}if(a.dataset.bankEntry!==undefined){bankEntryEditor(a.dataset.bankEntry);return}if(a.dataset.id){const r=find(a.dataset.id);editor(r.kind,r)}if(a.dataset.email)member(state.members.find(m=>m.email===a.dataset.email))});function setMenu(open){document.body.classList.toggle('open',open);$('#menu')?.setAttribute('aria-expanded',String(open));window.dispatchEvent(new CustomEvent('growiz:menu',{detail:open}))}

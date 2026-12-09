@@ -14,6 +14,7 @@ import { FinanceDialog } from "./finance-dialog"
 import { GrowizLoading } from "./loading"
 import { downloadInvoicePdf, invoiceForDisplay, styledInvoiceStatus } from "./invoice-data"
 import { amountPaid, dateGap, invoiceNumber, invoiceStatus } from "./finance-utils"
+import { canSeeBilling, isTeamRole, roleLabel } from "./roles"
 
 const InvoicePaper = lazy(() => import("./invoice-paper").then((module) => ({ default: module.InvoicePaper })))
 
@@ -73,6 +74,7 @@ export function ClientsPage({ state, onCreate, onEdit, initialClientId = "", ini
   const [tab, setTab] = useState<ClientTab>(initialTab)
   const isClient = state.user.role === "client"
   const canManageClients = state.user.role === "owner" || state.user.role === "admin"
+  const showBilling = canSeeBilling(state.user.role)
   const clients = useMemo(() => state.records.filter((record) => record.kind === "client"), [state.records])
 
   useEffect(() => {
@@ -90,13 +92,14 @@ export function ClientsPage({ state, onCreate, onEdit, initialClientId = "", ini
     setTab("Overview")
   }
 
-  const columns: DataTableColumn<CrmRecord>[] = [
+  const allColumns: DataTableColumn<CrmRecord>[] = [
     { key: "client", label: "Client", value: (client) => client.name, render: (client) => <span className="table-record-name"><strong>{client.name}</strong><small>{recordText(client, "contact") || recordText(client, "email") || "No primary contact"}</small></span> },
     { key: "status", label: "Status", value: (client) => recordText(client, "status"), render: (client) => <StatusBadge status={recordText(client, "status")} /> },
     { key: "tasks", label: "Open tasks", value: (client) => state.records.filter((record) => record.kind === "task" && record.client === client.id && !isComplete(record)).length, render: (client) => state.records.filter((record) => record.kind === "task" && record.client === client.id && !isComplete(record)).length },
     { key: "billing", label: "Outstanding", value: (client) => state.records.filter((record) => record.kind === "invoice" && record.client === client.id).reduce((sum, invoice) => sum + Math.max(0, Number(invoice.data.amount || 0) - state.records.filter((payment) => payment.kind === "payment" && recordText(payment, "invoice") === invoice.id).reduce((paid, payment) => paid + Number(payment.data.amount || 0), 0)), 0), render: (client) => <span className="tabular-nums">{money(state.records.filter((record) => record.kind === "invoice" && record.client === client.id).reduce((sum, invoice) => sum + Math.max(0, Number(invoice.data.amount || 0) - state.records.filter((payment) => payment.kind === "payment" && recordText(payment, "invoice") === invoice.id).reduce((paid, payment) => paid + Number(payment.data.amount || 0), 0)), 0))}</span> },
     { key: "team", label: "Assigned team", value: (client) => Array.from(new Set(state.records.filter((record) => record.client === client.id && (record.assignee || record.workerName)).map((record) => record.assignee || record.workerName))).length, render: (client) => <span>{Array.from(new Set(state.records.filter((record) => record.client === client.id && (record.assignee || record.workerName)).map((record) => record.assignee || record.workerName))).length} assigned</span> },
   ]
+  const columns = allColumns.filter((column) => showBilling || column.key !== "billing")
 
   if (selectedClient) return <ClientHub key={selectedClient.id} client={selectedClient} state={state} tab={tab} setTab={setTab}   onBack={isClient ? null : () => setSelectedClientId("")} onCreate={onCreate} onEdit={onEdit} />
 
@@ -121,7 +124,7 @@ export function ClientsPage({ state, onCreate, onEdit, initialClientId = "", ini
           return <article className="client-card" key={client.id}>
             <button className="client-card-open" type="button" onClick={() => openHub(client)} aria-label={`Open ${client.name} client hub`}>
               <div className="client-card-heading"><span className="client-avatar">{initials(client.name)}</span><div className="client-card-name"><strong>{client.name}</strong><small>{recordText(client, "contact") || recordText(client, "email") || "Primary contact not set"}</small></div><StatusBadge status={recordText(client, "status") || "Onboarding"} /></div>
-              <div className="client-card-stats"><div><span>Open tasks</span><strong>{tasks.filter((task) => !isComplete(task)).length}</strong></div><div><span>Overdue</span><strong className={tasks.some(isOverdue) ? "text-danger" : ""}>{tasks.filter(isOverdue).length}</strong></div><div><span>Outstanding</span><strong className="tabular-nums">{money(outstanding)}</strong></div></div>
+              <div className="client-card-stats"><div><span>Open tasks</span><strong>{tasks.filter((task) => !isComplete(task)).length}</strong></div><div><span>Overdue</span><strong className={tasks.some(isOverdue) ? "text-danger" : ""}>{tasks.filter(isOverdue).length}</strong></div>{showBilling ? <div><span>Outstanding</span><strong className="tabular-nums">{money(outstanding)}</strong></div> : <div><span>In review</span><strong>{tasks.filter((task) => recordText(task, "status") === "In review").length}</strong></div>}</div>
               <div className="client-card-footer"><span className="client-team-stack" aria-label={`${assigned.length} assigned team members`}>{assigned.slice(0, 4).map((email) => { const name = state.members.find((member) => member.email === email)?.display_name || state.records.find((record) => record.assignee === email)?.workerName || email; return <span key={email} title={name}>{name.slice(0, 1).toUpperCase()}</span> })}{assigned.length === 0 ? <span className="team-none">—</span> : null}</span><span>Last activity {activityDate || "not yet"}</span><ArrowUpRight aria-hidden="true" /></div>
             </button>
           </article>
@@ -147,16 +150,19 @@ function ClientHub({ client, state, tab, setTab, onBack, onCreate, onEdit }: {
   const [assignmentError, setAssignmentError] = useState("")
   const isClient = state.user.role === "client"
   const isAdmin = state.user.role === "owner" || state.user.role === "admin"
-  const eligibleTeam = state.members.filter((member) => member.role === "team" && Boolean(member.active))
+  const showBilling = canSeeBilling(state.user.role)
+  const eligibleTeam = state.members.filter((member) => isTeamRole(member.role) && Boolean(member.active))
   const clientAssignments = (state.assignments || []).filter((assignment) => assignment.client_id === client.id)
-  const tabs: ClientTab[] = isClient ? ["Overview", "Tasks", "Invoices & Payments", "Messages", "Meetings", "Files", "Profile"] : ["Overview", "Tasks", "Campaigns", "Creatives & Assets", "Invoices & Payments", "Messages", "Meetings", "Files", "Profile"]
+  // Invoices and payments are only for admins and the client who is billed. Team, designers and video editors never see them.
+  const tabs: ClientTab[] = (isClient ? ["Overview", "Tasks", "Invoices & Payments", "Messages", "Meetings", "Files", "Profile"] as ClientTab[] : ["Overview", "Tasks", "Campaigns", "Creatives & Assets", "Invoices & Payments", "Messages", "Meetings", "Files", "Profile"] as ClientTab[]).filter((name) => showBilling || name !== "Invoices & Payments")
+  const activeTab: ClientTab = tabs.includes(tab) ? tab : "Overview"
   const related = state.records.filter((record) => record.client === client.id)
   const tasks = related.filter((record) => record.kind === "task")
   const openTasks = tasks.filter((task) => !isComplete(task))
   const campaigns = related.filter((record) => record.kind === "campaign")
   const creatives = related.filter((record) => ["creative", "asset"].includes(record.kind))
-  const invoices = related.filter((record) => record.kind === "invoice")
-  const payments = related.filter((record) => record.kind === "payment")
+  const invoices = showBilling ? related.filter((record) => record.kind === "invoice") : []
+  const payments = showBilling ? related.filter((record) => record.kind === "payment") : []
   const teamEmails = clientAssignments.length ? clientAssignments.map((assignment) => assignment.member_email) : isClient ? Array.from(new Set(related.map((record) => record.workerName).filter(Boolean))) : []
   const teamNames = teamEmails.map((email) => state.members.find((member) => member.email === email)?.display_name || state.records.find((record) => record.assignee === email || record.workerName === email)?.workerName || email)
   const clientFiles = Array.isArray(client.data.attachments) ? client.data.attachments as Attachment[] : []
@@ -213,11 +219,11 @@ function ClientHub({ client, state, tab, setTab, onBack, onCreate, onEdit }: {
 
   const invoiceTotal = invoices.reduce((sum, invoice) => sum + Number(invoice.data.amount || 0), 0)
   const paymentTotal = payments.reduce((sum, payment) => sum + Number(payment.data.amount || 0), 0)
-  const tabsContent = tab === "Overview" ? <div className="hub-overview-grid">
-    <div className="hub-summary-stats"><div><span>Open tasks</span><strong>{openTasks.length}</strong></div><div><span>Active campaigns</span><strong>{campaigns.filter((campaign) => recordText(campaign, "status") === "Active").length}</strong></div><div><span>Invoiced</span><strong className="tabular-nums">{money(invoiceTotal)}</strong></div><div><span>Payments</span><strong className="tabular-nums">{money(paymentTotal)}</strong></div></div>
+  const tabsContent = activeTab === "Overview" ? <div className="hub-overview-grid">
+    <div className="hub-summary-stats"><div><span>Open tasks</span><strong>{openTasks.length}</strong></div><div><span>Active campaigns</span><strong>{campaigns.filter((campaign) => recordText(campaign, "status") === "Active").length}</strong></div>{showBilling ? <><div><span>Invoiced</span><strong className="tabular-nums">{money(invoiceTotal)}</strong></div><div><span>Payments</span><strong className="tabular-nums">{money(paymentTotal)}</strong></div></> : <><div><span>In review</span><strong>{tasks.filter((task) => recordText(task, "status") === "In review").length}</strong></div><div><span>Completed</span><strong>{tasks.length - openTasks.length}</strong></div></>}</div>
     <section className="overview-panel"><div className="workflow-panel-heading"><div><h2>Recent activity</h2><p>Latest records linked to this account.</p></div></div>{recent.length ? <div className="hub-record-list">{recent.map((record) => <div className="hub-record" key={record.id}><div className="hub-record-icon"><FileText aria-hidden="true" /></div><div className="hub-record-copy"><strong>{record.name}</strong><small>{record.kind} · {recordText(record, "date") || taskDue(record) || "Recently updated"}</small></div><StatusBadge status={recordText(record, "status")} /></div>)}</div> : <EmptyState title="No activity yet" description="New work and account updates will appear here." />}</section>
     <section className="overview-panel"><div className="workflow-panel-heading"><div><h2>Account notes</h2><p>Internal context for this relationship.</p></div></div><p className="client-notes">{recordText(client, "notes") || "No account notes added."}</p><div className="client-billing-contact"><span>Billing contact</span><strong>{recordText(client, "contact") || "Not set"}</strong><a href={recordText(client, "email") ? `mailto:${recordText(client, "email")}` : undefined}>{recordText(client, "email") || "No email address"}</a></div></section>
-    {isAdmin ? <section className="overview-panel client-team-assignment-panel"><div className="workflow-panel-heading"><div><h2>Assigned team</h2><p>Assignments grant access to all delivery records, files, and conversations for this client.</p></div></div><div className="client-assignment-options">{eligibleTeam.length ? eligibleTeam.map((member) => <label className="client-assignment-option" key={member.email}><input type="checkbox" checked={assignmentMembers.includes(member.email)} disabled={assignmentSaving} onChange={(event) => { const checked = event.currentTarget.checked; setAssignmentMembers((current) => checked ? Array.from(new Set([...current, member.email])) : current.filter((email) => email !== member.email)) }} /><span><strong>{member.display_name || member.email}</strong><small>{member.email}</small></span></label>) : <p className="client-notes">No active team members are available.</p>}</div>{assignmentError ? <p className="inline-error" role="alert">{assignmentError} <button className="button-secondary" type="button" disabled={assignmentSaving} onClick={() => void saveAssignments()}>Retry</button></p> : null}<button className="button-primary" type="button" disabled={assignmentSaving} onClick={() => void saveAssignments()}>{assignmentSaving ? "Saving…" : "Save team assignments"}</button></section> : null}
+    {isAdmin ? <section className="overview-panel client-team-assignment-panel"><div className="workflow-panel-heading"><div><h2>Assigned team</h2><p>Assignments grant access to all delivery records, files, and conversations for this client.</p></div></div><div className="client-assignment-options">{eligibleTeam.length ? eligibleTeam.map((member) => <label className="client-assignment-option" key={member.email}><input type="checkbox" checked={assignmentMembers.includes(member.email)} disabled={assignmentSaving} onChange={(event) => { const checked = event.currentTarget.checked; setAssignmentMembers((current) => checked ? Array.from(new Set([...current, member.email])) : current.filter((email) => email !== member.email)) }} /><span><strong>{member.display_name || member.email}</strong><small>{roleLabel(member.role)} · {member.email}</small></span></label>) : <p className="client-notes">No active team members are available.</p>}</div>{assignmentError ? <p className="inline-error" role="alert">{assignmentError} <button className="button-secondary" type="button" disabled={assignmentSaving} onClick={() => void saveAssignments()}>Retry</button></p> : null}<button className="button-primary" type="button" disabled={assignmentSaving} onClick={() => void saveAssignments()}>{assignmentSaving ? "Saving…" : "Save team assignments"}</button></section> : null}
   </div> : null
   const tabsByName: Record<ClientTab, ReactNode> = {
     Overview: tabsContent,
@@ -238,8 +244,8 @@ function ClientHub({ client, state, tab, setTab, onBack, onCreate, onEdit }: {
       {onBack ? <button className="button-secondary" type="button" onClick={onBack}><ArrowLeft aria-hidden="true" /> All clients</button> : null}
     </>} />
     <section className="client-hub-contact-strip"><StatusBadge status={recordText(client, "status")} /><span>{recordText(client, "website") ? <a href={recordText(client, "website")} target="_blank" rel="noopener noreferrer">{recordText(client, "website")} <ArrowUpRight aria-hidden="true" /></a> : "Website not set"}</span><span><Users aria-hidden="true" /> {teamNames.length ? teamNames.join(", ") : "No assigned team"}</span></section>
-    <nav className="client-hub-tabs" aria-label="Client workspace sections">{tabs.map((name) => { const Icon = tabIcons[name]; return <button key={name} type="button" aria-current={tab === name ? "page" : undefined} onClick={() => setTab(name)}><Icon aria-hidden="true" />{name}</button> })}</nav>
-    <section className="overview-panel client-hub-content" aria-live="polite">{tabsByName[tab]}</section>
+    <nav className="client-hub-tabs" aria-label="Client workspace sections">{tabs.map((name) => { const Icon = tabIcons[name]; return <button key={name} type="button" aria-current={activeTab === name ? "page" : undefined} onClick={() => setTab(name)}><Icon aria-hidden="true" />{name}</button> })}</nav>
+    <section className="overview-panel client-hub-content" aria-live="polite">{tabsByName[activeTab]}</section>
   </div>
 }
 

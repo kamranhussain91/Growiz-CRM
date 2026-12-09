@@ -2,7 +2,7 @@
   "crons": [
     {
       "path": "/api/growiz/notifications/daily",
-      "schedule": "0 9 * * *"
+      "schedule": "0 4 * * *"
     },
     {
       "path": "/api/growiz/backups/daily",

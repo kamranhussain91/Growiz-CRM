@@ -2,6 +2,7 @@ import type { AttentionNotice } from "./navigation"
 import { cash } from "./finance-utils"
 import { daysFromToday, localDateKey, parseLocalDate } from "./productivity-data"
 import { recordText, type CrmRecord, type CrmState } from "./types"
+import { isTeamRole } from "./roles"
 
 const taskDue = (record: CrmRecord) => recordText(record, "dueDate") || recordText(record, "date")
 const status = (record: CrmRecord) => recordText(record, "status").toLowerCase()
@@ -47,7 +48,7 @@ export function buildAttentionNotices(state: CrmState): AttentionNotice[] {
       else if (offset !== null && offset <= 7 && balance(record) > 0) upcomingInvoices.push({ record, label: "Invoice due soon", detail: `${detail} · due ${formatDate(due)}` })
     }
     if (record.kind === "creative" && stage === "in review") reviews.push({ record, label: "Creative review", detail: `${client} · awaiting approval` })
-    if ((admin || state.user.role === "team") && ["creative", "asset"].includes(record.kind)) {
+    if ((admin || isTeamRole(state.user.role)) && ["creative", "asset"].includes(record.kind)) {
       const items = Array.isArray(record.data.activity) ? record.data.activity as Array<{ role?: string; created?: number }> : []
       const latest = items.reduce<(typeof items)[number] | undefined>((last, item) => !last || Number(item.created || 0) > Number(last.created || 0) ? item : last, undefined)
       if (stage === "changes requested" || (stage === "approved" && latest?.role === "client" && Date.now() - Number(latest.created || 0) < 7 * 86400000)) activity.push({ record, label: stage === "approved" ? "Client approved an item" : "Client requested changes", detail: `${client} · ${record.name}` })

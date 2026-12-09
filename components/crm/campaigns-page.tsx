@@ -9,6 +9,7 @@ import { crmAction, refreshCrm } from "./client-api"
 import { localDateKey } from "./productivity-data"
 import { CrmRecord, CrmState, recordText } from "./types"
 import { EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
+import { isTeamRole } from "./roles"
 
 type CampaignSnapshot = { week: string; impressions: number; clicks: number; results: number; spend?: number }
 type CampaignFile = { id: string; name: string; type: string; uploadedAt?: number; version?: number; purpose?: string }
@@ -125,7 +126,7 @@ function CampaignDrawer({ campaign, state, onClose, onEdit }: {
 }) {
   const clientView = state.user.role === "client"
   const admin = state.user.role === "owner" || state.user.role === "admin"
-  const canEdit = admin || state.user.role === "team"
+  const canEdit = admin || isTeamRole(state.user.role)
   const [tab, setTab] = useState("Overview")
   const [metric, setMetric] = useState<MetricKey>("results")
   const [week, setWeek] = useState(localDateKey())
@@ -273,7 +274,7 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
   const [view, setView] = useState<"grid" | "list">("grid")
   const [selectedId, setSelectedId] = useState("")
   const clientView = state.user.role === "client"
-  const canCreate = state.user.role === "owner" || state.user.role === "admin" || state.user.role === "team"
+  const canCreate = state.user.role === "owner" || state.user.role === "admin" || isTeamRole(state.user.role)
   const campaigns = useMemo(() => state.records.filter((record) => record.kind === "campaign"), [state.records])
   const creatives = useMemo(() => state.records.filter((record) => record.kind === "creative"), [state.records])
   const clients = useMemo(() => state.records.filter((record) => record.kind === "client"), [state.records])

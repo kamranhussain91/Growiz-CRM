@@ -7,7 +7,7 @@
 }
 
 .permissionPanel { margin-bottom: 16px; }
-.permissionGrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.permissionGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .permissionGrid article { display: flex; min-width: 0; align-items: flex-start; gap: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--background); padding: 12px; }
 .permissionGrid article > div { min-width: 0; }
 .permissionGrid strong { display: block; color: var(--foreground); font-size: 12px; font-weight: 650; }
