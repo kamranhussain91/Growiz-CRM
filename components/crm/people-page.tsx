@@ -176,18 +176,6 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
   return <div className="overview-page workflow-page">
     <PageHeader eyebrow="GROWIZ MEDIA / ACCESS" title="People & access" description="Manage workspace members, client access, and account security." actions={<div className={styles.headerActions}><button className="button-secondary" type="button" onClick={() => openNew(false)}><Plus aria-hidden="true" /> Grant access</button><button className="button-primary" type="button" onClick={() => openNew(true)}><Plus aria-hidden="true" /> Invite by email</button></div>} />
 
-    <section className={`overview-panel ${styles.permissionPanel}`} aria-labelledby="role-permissions-title">
-      <div className="workflow-panel-heading"><div><h2 id="role-permissions-title">Role permissions</h2><p>Access is scoped by role and client assignment.</p></div></div>
-      <div className={styles.permissionGrid}>
-        <article><span className={styles.roleMarker}>AD</span><div><strong>Admin</strong><p>All clients, delivery records, invoices, members, and workspace settings.</p></div></article>
-        <article><span className={styles.roleMarker}>TM</span><div><strong>Team</strong><p>Tasks, campaigns, creatives, assets, and meetings for assigned clients. No invoices or payments.</p></div></article>
-        <article><span className={styles.roleMarker}>DS</span><div><strong>Designer</strong><p>Tasks, creatives and files for their dedicated clients. No invoices or payments.</p></div></article>
-        <article><span className={styles.roleMarker}>VE</span><div><strong>Video editor</strong><p>Video tasks, creatives and files for their dedicated clients. No invoices or payments.</p></div></article>
-        <article><span className={styles.roleMarker}>CL</span><div><strong>Client</strong><p>Only their client hub, shared tasks, approved creative, invoices, and public conversation.</p></div></article>
-        <article><span className={styles.roleMarker}>FN</span><div><strong>Finance</strong><p>Finance workspace only. Client, delivery, and member records are hidden.</p></div></article>
-      </div>
-    </section>
-
     <section className="overview-panel workflow-panel">
       <div className="workflow-panel-heading"><div><h2>Workspace members</h2><p>{state.members.length} accounts · last activity is recorded when a member uses the workspace.</p></div></div>
       <div className={styles.memberFilters}>
