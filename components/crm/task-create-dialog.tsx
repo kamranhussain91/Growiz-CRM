@@ -25,7 +25,7 @@ function fileSize(bytes: number) {
 
 /**
  * Create a task with file attachments.
- * Admins choose the client, assignee, priority and file visibility.
+ * Admins choose the client, assignee, priority. Files are always shared with the assignee, admins and the task's client.
  * Clients create a request for their own business; it starts unassigned and the files are client-visible.
  */
 export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreated }: {
@@ -44,7 +44,6 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
   const [type, setType] = useState("")
   const [dueDate, setDueDate] = useState("")
   const [notes, setNotes] = useState("")
-  const [visibility, setVisibility] = useState<"client" | "internal">("client")
   const [files, setFiles] = useState<QueuedFile[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
@@ -84,7 +83,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
     for (const item of files) {
       if (item.done) continue
       try {
-        await uploadGrowizFile(item.file, { target: "task", recordId: taskId, kind: "task", visibility: isClient ? "client" : visibility }, (progress) => {
+        await uploadGrowizFile(item.file, { target: "task", recordId: taskId, kind: "task", visibility: "client" }, (progress) => {
           setFiles((current) => current.map((entry) => entry.key === item.key ? { ...entry, progress } : entry))
         })
         setFiles((current) => current.map((entry) => entry.key === item.key ? { ...entry, progress: 100, done: true, error: undefined } : entry))
@@ -152,8 +151,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
         <fieldset className="task-create-files">
           <legend>Attachments</legend>
           <label className="button-secondary attach-control"><Paperclip aria-hidden="true" /> Add files<input type="file" multiple accept={ACCEPTED_FILES} disabled={saving} onChange={(event) => { addFiles(event.target.files); event.currentTarget.value = "" }} /></label>
-          <small>Images, videos (MP4/WebM), PDF or text · up to 50 MB each · {MAX_FILES} files max</small>
-          {!isClient ? <label className="task-create-visibility">Who can see these files?<select value={visibility} disabled={saving} onChange={(event) => setVisibility(event.target.value as "client" | "internal")}><option value="client">Client and team</option><option value="internal">Team and admins only (internal)</option></select></label> : null}
+          <small>Images, videos (MP4/WebM), PDF or text · up to 50 MB each · {MAX_FILES} files max. Files are shared with the assignee, admins and the client.</small>
           {files.length ? <ul className="task-create-file-list">{files.map((item) => <li key={item.key}>
             <FileText aria-hidden="true" />
             <span><strong>{item.file.name}</strong><small>{fileSize(item.file.size)}{item.done ? " · uploaded" : item.error ? ` · ${item.error}` : uploading && item.progress ? ` · ${Math.round(item.progress)}%` : ""}</small></span>
