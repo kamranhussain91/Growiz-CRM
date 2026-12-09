@@ -57,6 +57,8 @@ export function FinancePage({ state, onCreate, onEdit, requestedInvoiceId, onReq
   const [recordKind, setRecordKind] = useState<RecordDialogKind | null>(null)
   const [recordInvoice, setRecordInvoice] = useState<CrmRecord | null>(null)
   const [bankEntryId, setBankEntryId] = useState<string | null>(null)
+  const [editRecord, setEditRecord] = useState<CrmRecord | null>(null)
+  const [editEntryId, setEditEntryId] = useState<string | null>(null)
 
   function changeTab(next: FinanceTab) {
     setTab(next)
@@ -150,6 +152,8 @@ export function FinancePage({ state, onCreate, onEdit, requestedInvoiceId, onReq
         onNewRecord={(kind) => kind === "bank" ? onCreate("bank") : openRecord(kind)}
         onEditBank={onEdit}
         onBankEntry={(id) => setBankEntryId(id || "")}
+        onEditRecord={(record) => record.kind === "invoice" ? openInvoice(record.id) : setEditRecord(record)}
+        onEditBankEntry={(id) => setEditEntryId(id)}
       />}
       </Suspense>
     </section>
@@ -169,8 +173,10 @@ export function FinancePage({ state, onCreate, onEdit, requestedInvoiceId, onReq
       onRecordPayment={(invoice) => { setInvoiceTarget(null); openRecord("payment", invoice) }}
       onDuplicate={duplicateInvoice}
     /> : null}
-    {recordKind ? <FinanceRecordDialog state={state} kind={recordKind} initialInvoice={recordInvoice} onClose={() => { setRecordKind(null); setRecordInvoice(null) }} /> : null}
+    {recordKind ? <FinanceRecordDialog state={state} kind={recordKind} initialInvoice={recordInvoice} onClose={() => { setRecordKind(null); setRecordInvoice(null); void mutate() }} /> : null}
+    {editRecord && (editRecord.kind === "payment" || editRecord.kind === "expense") ? <FinanceRecordDialog key={editRecord.id} state={state} kind={editRecord.kind} record={editRecord} onClose={() => { setEditRecord(null); void mutate() }} /> : null}
     {bankEntryId !== null ? <FinanceBankEntryDialog state={readyState} initialBankId={bankEntryId} onClose={() => setBankEntryId(null)} /> : null}
+    {editEntryId !== null ? <FinanceBankEntryDialog key={editEntryId} state={readyState} entry={model.ledger.find((item) => item.id === editEntryId) || null} onClose={() => { setEditEntryId(null); void mutate() }} /> : null}
     </Suspense>
   </div>
 }

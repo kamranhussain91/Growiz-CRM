@@ -235,7 +235,7 @@ export function FinanceInvoiceDialog({ state, invoice, initialClientId = "", ini
         <section className="finance-form-section">
           <div><h3>Invoice details</h3><p>Dates, billing contact, currency, and payment account.</p></div>
           <div className="finance-form-grid">
-            <label>Client<select required value={clientId} disabled={Boolean(source)} onChange={(event) => changeClient(event.target.value)}><option value="">Select a client</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
+            <label>Client<select required value={clientId} disabled={Boolean(source) && paid > 0} title={source && paid > 0 ? "This invoice has payments, so its client cannot change." : undefined} onChange={(event) => changeClient(event.target.value)}><option value="">Select a client</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
             <label>Invoice number<span className="finance-number-input">{String(data.number || (source ? source.id : "Assigned when saved"))}</span></label>
             <label>Issue date<input required type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
             <label>Due date<input required type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>

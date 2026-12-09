@@ -11,11 +11,13 @@ type FinanceDialogProps = {
   error?: string
   footer?: ReactNode
   className?: string
+  /** "center" opens as a centred pop-up (like the Bank account form) instead of a side drawer. */
+  variant?: "drawer" | "center"
   onClose: () => void
   children: ReactNode
 }
 
-export function FinanceDialog({ eyebrow, title, description, error = "", footer, className = "", onClose, children }: FinanceDialogProps) {
+export function FinanceDialog({ eyebrow, title, description, error = "", footer, className = "", variant = "drawer", onClose, children }: FinanceDialogProps) {
   const titleId = useId()
   const dialogRef = useRef<HTMLElement>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
@@ -46,8 +48,8 @@ export function FinanceDialog({ eyebrow, title, description, error = "", footer,
     }
   }
 
-  return <div className="finance-drawer-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }} onKeyDown={handleKeyDown}>
-    <aside ref={dialogRef} className={`finance-drawer ${className}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
+  return <div className={`finance-drawer-layer${variant === "center" ? " finance-modal-layer" : ""}`} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }} onKeyDown={handleKeyDown}>
+    <aside ref={dialogRef} className={`finance-drawer ${className}${variant === "center" ? " finance-modal" : ""}`.trim()} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1}>
       <header className="finance-drawer-header">
         <div>
           {eyebrow ? <p className="finance-eyebrow">{eyebrow}</p> : null}

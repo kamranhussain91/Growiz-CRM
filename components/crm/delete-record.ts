@@ -7,6 +7,7 @@ const WARNINGS: Record<string, string> = {
   lead: "The lead and its history are removed from the pipeline.",
   campaign: "Creatives, leads and expenses linked to it stay, but lose the link.",
   expense: "The amount is added back to the bank balance.",
+  payment: "The amount is removed from the bank balance and the invoice shows it as unpaid again.",
   client: "All of the client's tasks, campaigns, creatives, assets and meetings are removed and the client's logins are disabled. Clients with invoices or payments cannot be deleted.",
 }
 

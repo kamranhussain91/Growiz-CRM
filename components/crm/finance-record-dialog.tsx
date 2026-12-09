@@ -12,31 +12,37 @@ type FinanceRecordDialogProps = {
   state: CrmState
   kind: "payment" | "expense"
   initialInvoice?: CrmRecord | null
+  record?: CrmRecord | null
   onClose: () => void
 }
 
+type EditEntry = { id?: string; at?: number; by?: string; changes?: string[] }
+
 const paymentMethods = ["Bank transfer", "Card", "JazzCash / Easypaisa", "Cash"]
 
-export function FinanceRecordDialog({ state, kind, initialInvoice = null, onClose }: FinanceRecordDialogProps) {
+export function FinanceRecordDialog({ state, kind, initialInvoice = null, record = null, onClose }: FinanceRecordDialogProps) {
   const isPayment = kind === "payment"
-  const invoices = state.records.filter((record) => record.kind === "invoice" && !["Draft", "Void"].includes(String(dataOf(record).status)))
+  const editing = Boolean(record)
+  const saved = dataOf(record)
+  const invoices = state.records.filter((item) => item.kind === "invoice" && (!["Draft", "Void"].includes(String(dataOf(item).status)) || item.id === saved.invoice))
   const banks = state.records.filter((record) => record.kind === "bank")
   const clients = state.records.filter((record) => record.kind === "client")
   const campaigns = state.records.filter((record) => record.kind === "campaign")
-  const [invoiceId, setInvoiceId] = useState(initialInvoice?.id || "")
+  const [invoiceId, setInvoiceId] = useState(String(saved.invoice || initialInvoice?.id || ""))
   const linkedInvoice = invoices.find((invoice) => invoice.id === invoiceId) || null
   const initialCurrency = currencyLabel(dataOf(linkedInvoice).currency || dataOf(banks[0]).currency)
-  const [bankId, setBankId] = useState(String(dataOf(linkedInvoice).bank || banks.find((bank) => String(dataOf(bank).status || "Active") === "Active")?.id || ""))
-  const [name, setName] = useState(isPayment ? linkedInvoice ? `Payment for ${linkedInvoice.name}` : "" : "")
-  const [date, setDate] = useState(dateKey())
-  const [amount, setAmount] = useState(linkedInvoice ? String(dataOf(linkedInvoice).amount || "") : "")
-  const [method, setMethod] = useState(paymentMethods[0])
-  const [reference, setReference] = useState("")
-  const [category, setCategory] = useState(financeExpenseCategories[0])
-  const [clientId, setClientId] = useState("")
-  const [campaignId, setCampaignId] = useState("")
-  const [recurring, setRecurring] = useState(false)
-  const [notes, setNotes] = useState("")
+  const [bankId, setBankId] = useState(String(saved.bank || dataOf(linkedInvoice).bank || banks.find((bank) => String(dataOf(bank).status || "Active") === "Active")?.id || ""))
+  const [name, setName] = useState(record ? String(isPayment ? record.name : saved.vendor || record.name) : isPayment ? linkedInvoice ? `Payment for ${linkedInvoice.name}` : "" : "")
+  const [date, setDate] = useState(String(saved.date || dateKey()))
+  const [amount, setAmount] = useState(record ? String(saved.amount ?? "") : linkedInvoice ? String(dataOf(linkedInvoice).amount || "") : "")
+  const [method, setMethod] = useState(String(saved.method || paymentMethods[0]))
+  const [reference, setReference] = useState(String(saved.reference || ""))
+  const [category, setCategory] = useState(String(saved.category || financeExpenseCategories[0]))
+  const [clientId, setClientId] = useState(String(record?.client || saved.client || ""))
+  const [campaignId, setCampaignId] = useState(String(saved.campaign || ""))
+  const [recurring, setRecurring] = useState(saved.recurring === "true")
+  const [notes, setNotes] = useState(String(saved.notes || ""))
+  const edits = (Array.isArray(saved.edits) ? saved.edits : []) as EditEntry[]
   const [file, setFile] = useState<File | null>(null)
   const [savedId, setSavedId] = useState("")
   const [busy, setBusy] = useState(false)
@@ -62,7 +68,13 @@ export function FinanceRecordDialog({ state, kind, initialInvoice = null, onClos
     setError("")
     let recordId = savedId
     try {
-      if (!recordId) {
+      if (record && !recordId) {
+        await crmAction(isPayment
+          ? { id: record.id, version: record.version, kind, name: name.trim(), data: { status: "Received", invoice: invoiceId, bank: bankId, date, amount: Number(amount), currency, method, reference: reference.trim(), notes: notes.trim() } }
+          : { id: record.id, version: record.version, kind, name: name.trim(), client: clientId, data: { status: "Recorded", vendor: name.trim(), category, client: clientId, campaign: campaignId, bank: bankId, date, amount: Number(amount), currency, recurring: recurring ? "true" : "false", notes: notes.trim() } })
+        recordId = record.id
+        setSavedId(record.id)
+      } else if (!recordId) {
         const result = isPayment
           ? await crmAction({
             kind,
@@ -93,19 +105,20 @@ export function FinanceRecordDialog({ state, kind, initialInvoice = null, onClos
 
   return <FinanceDialog
     eyebrow="FINANCE / LEDGER"
-    title={isPayment ? "Record payment" : "Record expense"}
-    description={isPayment ? "Post a receipt or manual credit to the selected bank account." : "Record an operating cost and link it to its bank account."}
+    title={editing ? (isPayment ? "Edit payment" : "Edit expense") : isPayment ? "Record payment" : "Record expense"}
+    description={editing ? "Changes update the bank balance, reports and client profitability automatically." : isPayment ? "Post a receipt or manual credit to the selected bank account." : "Record an operating cost and link it to its bank account."}
     error={error}
     className="finance-entry-drawer"
+    variant="center"
     onClose={onClose}
-    footer={<div className="finance-form-actions"><button className="button-secondary" type="button" disabled={busy} onClick={onClose}>Cancel</button><button className="button-primary" type="submit" form="finance-record-form" disabled={busy}>{busy ? "Saving…" : savedId ? "Finish upload" : isPayment ? "Record payment" : "Record expense"}</button></div>}
+    footer={<div className="finance-form-actions"><button className="button-secondary" type="button" disabled={busy} onClick={onClose}>Cancel</button><button className="button-primary" type="submit" form="finance-record-form" disabled={busy}>{busy ? "Saving…" : savedId ? "Finish upload" : editing ? "Save changes" : isPayment ? "Record payment" : "Record expense"}</button></div>}
   >
     <form id="finance-record-form" className="finance-invoice-layout finance-record-form" onSubmit={(event) => void save(event)}>
       <section className="finance-form-section">
         <h3>{isPayment ? "Payment details" : "Expense details"}</h3>
         <div className="finance-form-grid">
           <label className="finance-form-wide">{isPayment ? "Payment reason or reference" : "Vendor / expense"}<input required maxLength={180} value={name} disabled={Boolean(savedId)} placeholder={isPayment ? "e.g. Client payment or manual credit" : "e.g. Monthly software plan"} onChange={(event) => setName(event.target.value)} /></label>
-          {isPayment ? <label className="finance-form-wide">Invoice (optional)<select value={invoiceId} disabled={Boolean(savedId) || Boolean(initialInvoice)} onChange={(event) => chooseInvoice(event.target.value)}><option value="">Manual credit</option>{invoices.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.name} · {invoice.clientName || "Client"}</option>)}</select></label> : <>
+          {isPayment ? <label className="finance-form-wide">Invoice (optional)<select value={invoiceId} disabled={Boolean(savedId) || Boolean(initialInvoice) || editing} onChange={(event) => chooseInvoice(event.target.value)}><option value="">Manual credit</option>{invoices.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.name} · {invoice.clientName || "Client"}</option>)}</select></label> : <>
             <label>Category<select value={category} disabled={Boolean(savedId)} onChange={(event) => setCategory(event.target.value)}>{financeExpenseCategories.map((item) => <option key={item}>{item}</option>)}</select></label>
             <label>Client<select value={clientId} disabled={Boolean(savedId)} onChange={(event) => setClientId(event.target.value)}><option value="">Not linked</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
             <label>Campaign<select value={campaignId} disabled={Boolean(savedId)} onChange={(event) => setCampaignId(event.target.value)}><option value="">Not linked</option>{campaigns.filter((campaign) => !clientId || campaign.client === clientId).map((campaign) => <option key={campaign.id} value={campaign.id}>{campaign.name}</option>)}</select></label>
@@ -117,10 +130,11 @@ export function FinanceRecordDialog({ state, kind, initialInvoice = null, onClos
           </> : <label className="finance-recurring-field"><input type="checkbox" checked={recurring} disabled={Boolean(savedId)} onChange={(event) => setRecurring(event.target.checked)} /><span>Recurring monthly expense</span></label>}
           <label>Date<input required type="date" value={date} disabled={Boolean(savedId)} onChange={(event) => setDate(event.target.value)} /></label>
           <label>Amount ({currency})<input required type="number" min="0.01" step="0.01" value={amount} disabled={Boolean(savedId)} onChange={(event) => setAmount(event.target.value)} /></label>
-          <label className="finance-form-wide">{isPayment ? "Proof attachment" : "Receipt upload"}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain" disabled={busy} onChange={(event) => setFile(event.currentTarget.files?.[0] || null)} /><small className="finance-field-help">Optional private file · up to 50 MB.</small></label>
+          <label className="finance-form-wide">{isPayment ? "Proof attachment" : "Receipt upload"}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain" disabled={busy} onChange={(event) => setFile(event.currentTarget.files?.[0] || null)} /><small className="finance-field-help">{editing && (saved.proof || saved.receipt) ? "Optional · choose a file only to add a new one. The current file stays." : "Optional private file · up to 50 MB."}</small></label>
           {file ? <p className="finance-form-note finance-form-wide">{file.name}</p> : null}
           <label className="finance-form-wide">Notes / purpose<textarea rows={3} maxLength={4000} value={notes} disabled={Boolean(savedId)} onChange={(event) => setNotes(event.target.value)} /></label>
         </div>
+        {edits.length ? <div className="finance-edit-history"><h4>Edit history</h4><ul>{edits.slice().reverse().map((entry, index) => <li key={entry.id || index}><span>{(entry.changes || []).join(" · ")}</span><small>{entry.by || "Admin"} · {entry.at ? new Date(entry.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : ""}</small></li>)}</ul></div> : null}
       </section>
     </form>
   </FinanceDialog>

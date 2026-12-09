@@ -2428,3 +2428,31 @@ html:has(.login-page) { background: #F7F6FB; }
 .campaign-cpl.is-off-target { background: color-mix(in srgb, var(--danger, #dc2626) 10%, var(--card)); }
 .campaign-cpl.is-off-target small { color: var(--danger, #dc2626); font-weight: 600; }
 @media (min-width: 1101px) { .stat-grid-client { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+
+/* Payment & expense entry: centred pop-up matching the Bank account form */
+.finance-drawer-layer.finance-modal-layer { align-items: center; justify-content: center; padding: 16px; background: rgb(20 15 31 / 48%); backdrop-filter: blur(3px); animation: finance-modal-fade 140ms ease-out; }
+.finance-modal-layer .finance-drawer.finance-modal { width: min(690px, calc(100vw - 32px)); height: auto; max-height: min(88dvh, 850px); border: 1px solid var(--border); border-radius: 16px; background: var(--card); box-shadow: 0 24px 90px rgb(20 13 45 / 28%); animation: finance-modal-in 160ms ease-out; }
+.finance-modal .finance-drawer-header { padding: 18px 22px 13px; border-bottom: 1px solid var(--border); background: var(--card); }
+.finance-modal .finance-drawer-header h2 { font-size: 17px; font-weight: 650; letter-spacing: -.03em; }
+.finance-modal .finance-drawer-header .icon-button { border-radius: 8px; background: var(--muted); }
+.finance-modal.finance-entry-drawer .finance-invoice-layout { padding: 18px 22px; }
+.finance-modal .finance-form-section { border: 0; padding: 0; background: transparent; box-shadow: none; }
+.finance-modal .finance-drawer-footer { justify-content: flex-end; padding: 12px 22px; border-top: 1px solid var(--border); background: var(--card); }
+.finance-edit-history { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }
+.finance-edit-history h4 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+.finance-edit-history ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.finance-edit-history li { display: flex; flex-direction: column; gap: 2px; border-radius: 8px; background: var(--muted); padding: 7px 10px; font-size: 12.5px; }
+.finance-edit-history small { color: var(--muted-foreground); font-size: 11.5px; }
+.finance-row-actions { display: flex; gap: 6px; justify-content: flex-end; white-space: nowrap; }
+.finance-row-actions .button-secondary, .finance-row-actions .finance-danger-button { padding: 6px 10px; font-size: 12.5px; }
+@keyframes finance-modal-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes finance-modal-in { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+@media (max-width: 700px) {
+  .finance-drawer-layer.finance-modal-layer { align-items: flex-end; padding: 0; }
+  .finance-modal-layer .finance-drawer.finance-modal { width: 100%; max-height: 100dvh; border-radius: 12px 12px 0 0; }
+  .finance-modal.finance-entry-drawer .finance-invoice-layout { padding: 14px; }
+  .finance-modal .finance-drawer-footer { align-items: stretch; }
+}
+@media (prefers-reduced-motion: reduce) { .finance-modal-layer, .finance-modal { animation: none !important; } }
+.finance-record-form .finance-form-grid .finance-recurring-field { align-self: end; min-height: 38px; justify-content: flex-start; }
+.finance-record-form .finance-form-grid .finance-recurring-field input { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; }
