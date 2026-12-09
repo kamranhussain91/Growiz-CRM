@@ -35,6 +35,7 @@ const NotificationPreferencesPage = lazyTab("preferences", () => import("@/compo
 const ClientInvoicePortal = lazy(() => import("@/components/crm/clients-page").then((mod) => ({ default: mod.ClientInvoicePortal })))
 const EntityDrawer = lazy(() => import("@/components/crm/design-system").then((mod) => ({ default: mod.EntityDrawer })))
 const CommandPalette = lazy(() => import("@/components/crm/command-palette").then((mod) => ({ default: mod.CommandPalette })))
+const TaskCreateDialog = lazy(() => import("@/components/crm/task-create-dialog").then((mod) => ({ default: mod.TaskCreateDialog })))
 const ChangePasswordDialog = lazy(() => import("@/components/crm/security-dialog").then((mod) => ({ default: mod.ChangePasswordDialog })))
 
 function prefetchTab(route: string) {
@@ -94,6 +95,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   const [route, setRoute] = useState("overview")
   const [error, setError] = useState("")
   const [locked, setLocked] = useState(false)
+  const [taskDialogClient, setTaskDialogClient] = useState<string | null>(null)
   const [dark, setDark] = useState(false)
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>("system")
   const themeWrites = useRef<Promise<unknown>>(Promise.resolve())
@@ -242,6 +244,11 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   }
 
   function createRecord(kind: string, clientId?: string) {
+    // Tasks use the React form so admins and clients can attach files while creating them.
+    if (kind === "task") {
+      if (crm && (["owner", "admin"].includes(crm.user.role) || crm.user.role === "client")) setTaskDialogClient(clientId || "")
+      return
+    }
     window.GROWIZ_CREATE_RECORD?.(kind, clientId)
   }
 
@@ -348,6 +355,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
       </div>
       <Suspense fallback={<div className="growiz-dialog-loading"><GrowizLoading kind="dialog" /></div>}>
       {selectedRecord && linkedBillingClient && crm ? <ClientInvoicePortal key={selectedRecord.id} client={linkedBillingClient} invoices={crm.records.filter((record) => record.kind === "invoice" && record.client === linkedBillingClient.id)} payments={crm.records.filter((record) => record.kind === "payment" && record.client === linkedBillingClient.id)} state={crm} initialInvoiceId={selectedRecord.id} onClose={closeDrawer} onEdit={canEditSelected ? editRecord : undefined} /> : user && selectedRecord ? <EntityDrawer record={selectedRecord} role={user.role} canEdit={canEditSelected} onClose={closeDrawer} onEdit={editRecord} /> : null}
+      {crm && taskDialogClient !== null ? <TaskCreateDialog state={crm} initialClientId={taskDialogClient} onClose={() => setTaskDialogClient(null)} /> : null}
       </Suspense>
       <dialog id="dialog" className="crm-dialog" aria-labelledby="dialog-title"><form id="form" className="crm-form" /></dialog>
       {user ? <><span className="sr-only">Signed in as {displayName(user)}, {roleLabel(user.role)}.</span><Suspense fallback={null}><ChangePasswordDialog /><CommandPalette state={crm} onNavigate={navigate} onOpenRecord={openRecord} onOpenPerson={openPerson} /></Suspense></> : null}
