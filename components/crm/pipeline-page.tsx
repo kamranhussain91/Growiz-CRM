@@ -7,6 +7,8 @@ import { crmAction, refreshCrm } from "./client-api"
 import { DataTable, DataTableColumn, DueBadge, EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
 import { isAdminRole } from "./roles"
 import styles from "./productivity.module.css"
+import { deleteCrmRecord } from "./delete-record"
+import { OnboardingDialog } from "./onboarding-dialog"
 
 const stages = ["New", "Contacted", "Proposal", "Won", "Lost"]
 const LOST_REASONS = ["Price too high", "No response", "Went with a competitor", "Bad timing / not ready", "Not a good fit", "Other"]
@@ -45,6 +47,7 @@ function LeadDrawer({ lead, state, onClose, onEdit, onOpenClient }: {
   onOpenClient: (clientId: string) => void
 }) {
   const [tab, setTab] = useState("Details")
+  const [onboardingId, setOnboardingId] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const campaign = state.records.find((record) => record.id === recordText(lead, "campaign"))
@@ -62,15 +65,17 @@ function LeadDrawer({ lead, state, onClose, onEdit, onOpenClient }: {
     setBusy(true)
     setError("")
     try {
-      const result = await crmAction({ action: "convert", id: lead.id })
+      const result = await crmAction<{ id?: string }>({ action: "convert", id: lead.id })
       await refreshCrm()
-      if (result.id) onOpenClient(result.id)
+      if (result.id) setOnboardingId(result.id)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The lead could not be converted.")
     } finally {
       setBusy(false)
     }
   }
+
+  if (onboardingId) return <OnboardingDialog state={state} clientId={onboardingId} clientName={lead.name} contactEmail={recordText(lead, "email")} onDone={(open) => { if (open) onOpenClient(onboardingId); else onClose() }} />
 
   return (
     <div className="drawer-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
@@ -98,7 +103,7 @@ function LeadDrawer({ lead, state, onClose, onEdit, onOpenClient }: {
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
         </div>
         <div className="entity-drawer-footer lead-drawer-footer">
-          <button className="button-secondary" type="button" onClick={() => onEdit(lead)}>Edit lead</button>
+          <button className="finance-danger-button" type="button" disabled={busy} onClick={() => void deleteCrmRecord(lead).then((deleted) => { if (deleted) onClose() }).catch((cause) => setError(cause instanceof Error ? cause.message : "The lead could not be deleted."))}>Delete</button><button className="button-secondary" type="button" onClick={() => onEdit(lead)}>Edit lead</button>
           <button className="button-primary" type="button" disabled={busy || recordText(lead, "status") === "Lost"} onClick={convertToClient}>{busy ? "Converting…" : "Convert to client"}</button>
         </div>
       </aside>
@@ -118,6 +123,18 @@ export function PipelinePage({ state, onCreate, onEdit, onOpenClient }: Pipeline
   const [error, setError] = useState("")
   const leads = useMemo(() => state.records.filter((record) => record.kind === "lead"), [state.records])
   const campaigns = useMemo(() => state.records.filter((record) => record.kind === "campaign"), [state.records])
+  const sourceRows = useMemo(() => {
+    const rows = new Map<string, { key: string; label: string; leads: number; won: number; wonValue: number; spend: number }>()
+    for (const lead of leads) {
+      const campaign = campaigns.find((item) => item.id === recordText(lead, "campaign"))
+      const key = campaign ? `campaign:${campaign.id}` : `source:${recordText(lead, "source") || "Not set"}`
+      const row = rows.get(key) || { key, label: campaign ? campaign.name : recordText(lead, "source") || "Source not set", leads: 0, won: 0, wonValue: 0, spend: campaign ? Number(recordText(campaign, "spend") || 0) : 0 }
+      row.leads += 1
+      if (recordText(lead, "status") === "Won") { row.won += 1; row.wonValue += Number(recordText(lead, "value") || 0) }
+      rows.set(key, row)
+    }
+    return [...rows.values()].sort((left, right) => right.won - left.won || right.leads - left.leads)
+  }, [campaigns, leads])
   // Lead owners are admins: only admins can see the pipeline.
   const team = useMemo(() => state.members.filter((member) => member.active && isAdminRole(member.role)), [state.members])
   const selectedLead = leads.find((record) => record.id === selectedId) || null
@@ -169,6 +186,12 @@ export function PipelinePage({ state, onCreate, onEdit, onOpenClient }: Pipeline
         <StatCard label="Won value" value={<span className="tabular-nums">{money(wonValue)}</span>} detail="Converted opportunities" tone="success" />
         <StatCard label="Follow-ups due" value={dueCount} detail="Overdue or due today" tone={dueCount ? "warning" : "default"} />
       </div>
+      {sourceRows.length ? <section className="overview-panel lead-sources">
+        <div className="workflow-panel-heading"><div><h2>Where clients come from</h2><p>Leads grouped by linked campaign (or source). Link leads to your own Growiz ad campaigns to see cost per lead and per client won.</p></div></div>
+        <div className="profit-table-wrap"><table className="profit-table"><thead><tr><th scope="col">Campaign / source</th><th scope="col">Leads</th><th scope="col">Won</th><th scope="col">Win rate</th><th scope="col">Won value</th><th scope="col">Ad spend</th><th scope="col">Cost / lead</th><th scope="col">Cost / client won</th></tr></thead>
+          <tbody>{sourceRows.map((row) => <tr key={row.key}><th scope="row">{row.label}</th><td>{row.leads}</td><td>{row.won}</td><td>{row.leads ? `${Math.round(row.won / row.leads * 100)}%` : "—"}</td><td>{money(row.wonValue)}</td><td>{row.spend ? money(row.spend) : "—"}</td><td>{row.spend && row.leads ? money(Math.round(row.spend / row.leads)) : "—"}</td><td>{row.spend && row.won ? money(Math.round(row.spend / row.won)) : "—"}</td></tr>)}</tbody>
+        </table></div>
+      </section> : null}
       <section className="overview-panel workflow-panel">
         <div className="workflow-panel-heading"><div><h2>Lead pipeline</h2><p>Move opportunities through each stage and keep the next action visible.</p></div><div className="view-toggle" role="group" aria-label="Pipeline view"><button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}><Columns3 aria-hidden="true" /> Board</button><button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}><List aria-hidden="true" /> List</button></div></div>
         <div className="workflow-filters">

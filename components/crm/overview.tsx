@@ -10,6 +10,7 @@ import { DueBadge, EmptyState, PageHeader, StatCard, StatusBadge } from "./desig
 import { MeetingCalendar } from "./meeting-calendar"
 import { daysFromToday, localDateKey, parseLocalDate } from "./productivity-data"
 import { cash, currencyLabel } from "./finance-utils"
+import { crmAction } from "./client-api"
 import { isAdminRole, isTeamRole, roleLabel } from "./roles"
 
 type OverviewProps = {
@@ -301,6 +302,29 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
   )
 }
 
+function AccessRequestDialog({ onClose }: { onClose: () => void }) {
+  const [clientName, setClientName] = useState("")
+  const [note, setNote] = useState("")
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState("")
+  const [sent, setSent] = useState(false)
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setSaving(true); setError("")
+    try { await crmAction({ action: "requestClientAccess", clientName: clientName.trim(), note: note.trim() }); setSent(true) }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "The request could not be sent.") }
+    finally { setSaving(false) }
+  }
+  return <div className="finance-reopen access-request-form" role="dialog" aria-labelledby="access-request-title">
+    <h3 id="access-request-title">{sent ? "Request sent" : "Request access to a client"}</h3>
+    {sent ? <><p>An admin will see your request and can add the client to your account.</p><div><button className="button-primary" type="button" onClick={onClose}>Done</button></div></> : <form onSubmit={(event) => void submit(event)}>
+      <label>Client name<input required maxLength={180} value={clientName} onChange={(event) => setClientName(event.target.value)} placeholder="e.g. Renergy" /></label>
+      <label>Why do you need access? (optional)<textarea rows={2} maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+      {error ? <p className="inline-error" role="alert">{error}</p> : null}
+      <div><button className="button-secondary" type="button" onClick={onClose}>Cancel</button><button className="button-primary" type="submit" disabled={saving || clientName.trim().length < 2}>{saving ? "Sending…" : "Send request"}</button></div>
+    </form>}
+  </div>
+}
+
 function TeamOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }: OverviewProps) {
   const [filter, setFilter] = useState("all")
   const records = state.records
@@ -312,6 +336,13 @@ function TeamOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }:
   weekStart.setDate(weekStart.getDate() - weekday)
   const weekEnd = new Date(weekStart)
   weekEnd.setDate(weekEnd.getDate() + 6)
+  const [requestOpen, setRequestOpen] = useState(false)
+  const weekFrom = isoDate(weekStart), weekTo = isoDate(weekEnd)
+  const mine = tasks.filter((record) => record.assignee === state.user.email)
+  const myCompletedWeek = mine.filter((record) => { const done = recordText(record, "completedOn"); return done >= weekFrom && done <= weekTo }).length
+  const myMinutesWeek = tasks.reduce((sum, record) => sum + (Array.isArray(record.data.timeLogs) ? (record.data.timeLogs as Array<{ mine?: boolean; minutes?: number; date?: string }>).filter((entry) => entry.mine && String(entry.date) >= weekFrom && String(entry.date) <= weekTo).reduce((total, entry) => total + Number(entry.minutes || 0), 0) : 0), 0)
+  const myOpen = mine.filter((record) => !isComplete(record)).length
+  const myInReview = mine.filter((record) => rowStatus(record).toLowerCase() === "in review").length
   const overdue = tasks.filter(isOverdueTask)
   const dueToday = tasks.filter((record) => taskDue(record) === today && !isComplete(record))
   const dueThisWeek = tasks.filter((record) => {
@@ -328,12 +359,19 @@ function TeamOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }:
 
   return (
     <div className="overview-page">
-      <PageHeader title="My day" description="Your priorities, deadlines, and client work in one place." actions={<span className="today-chip"><CalendarDays aria-hidden="true" />{displayDate(today)}</span>} />
+      <PageHeader title="My day" description="Your priorities, deadlines, and client work in one place." actions={<><button className="button-secondary" type="button" onClick={() => setRequestOpen(true)}>Request client access</button><span className="today-chip"><CalendarDays aria-hidden="true" />{displayDate(today)}</span></>} />
+      <div className="my-week" aria-label="My week">
+        <div><span>Completed this week</span><strong>{myCompletedWeek}</strong></div>
+        <div><span>Time logged this week</span><strong>{Math.floor(myMinutesWeek / 60)}h {myMinutesWeek % 60}m</strong></div>
+        <div><span>My open tasks</span><strong>{myOpen}</strong></div>
+        <div><span>Waiting for approval</span><strong>{myInReview}</strong></div>
+      </div>
+      {requestOpen ? <AccessRequestDialog onClose={() => setRequestOpen(false)} /> : null}
       <div className="stat-grid stat-grid-team">
         <StatCard label="Overdue" value={overdue.length} detail="Past-due assignments" tone={overdue.length ? "danger" : "default"} onClick={() => setFilter("overdue")} />
         <StatCard label="Due today" value={todayTasksCount} detail="Keep these moving" onClick={() => setFilter("today")} />
         <StatCard label="Due this week" value={dueThisWeek.length} detail="Upcoming deadlines" onClick={() => setFilter("week")} />
-        <StatCard label="Waiting on client" value={waiting.length} detail="In review or awaiting feedback" tone={waiting.length ? "warning" : "default"} onClick={() => setFilter("waiting")} />
+        <StatCard label="Waiting for approval" value={waiting.length} detail="In review with an admin or the client" tone={waiting.length ? "warning" : "default"} onClick={() => setFilter("waiting")} />
       </div>
       <MeetingCalendar state={state} onOpenClientMeetings={onOpenClientMeetings} onNavigate={onNavigate} />
       <div className="overview-columns overview-columns-team">
@@ -422,6 +460,7 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings,
       </Panel>
       <MeetingCalendar state={state} onOpenClientMeetings={onOpenClientMeetings} onNavigate={onNavigate} />
       <div className="stat-grid stat-grid-client">
+        <StatCard label="Waiting for your approval" value={reviewCreatives.filter((record) => rowStatus(record).toLowerCase() === "in review").length + tasks.filter((record) => rowStatus(record).toLowerCase() === "in review").length} detail="Creatives and work ready to approve" tone={reviewCreatives.length || tasks.some((record) => rowStatus(record).toLowerCase() === "in review") ? "warning" : "default"} onClick={() => onNavigate("task")} />
         <StatCard label="Tasks complete" value={`${completion}%`} detail={`${counts[3]} of ${totalTasks} tasks`} onClick={() => onNavigate("task")} />
         <StatCard label="Open tasks" value={tasks.filter((record) => !isComplete(record)).length} detail="In progress with your team" onClick={() => onNavigate("task")} />
         <StatCard label="Campaigns live" value={campaigns.filter((record) => rowStatus(record).toLowerCase() === "active").length} detail="Currently delivering" onClick={() => onNavigate("campaign")} />

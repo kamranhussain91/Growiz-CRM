@@ -10,6 +10,7 @@ import { localDateKey } from "./productivity-data"
 import { CrmRecord, CrmState, recordText } from "./types"
 import { EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
 import { canManageCampaigns } from "./roles"
+import { deleteCrmRecord } from "./delete-record"
 
 type CampaignSnapshot = { week: string; impressions: number; clicks: number; results: number; spend?: number }
 type CampaignFile = { id: string; name: string; type: string; uploadedAt?: number; version?: number; purpose?: string }
@@ -82,9 +83,10 @@ function CampaignCreativePreview({ record }: { record: CrmRecord }) {
   return <div className="campaign-creative-placeholder"><Link2 aria-hidden="true" /><span>{file?.name || "Linked creative"}</span></div>
 }
 
-function CampaignCard({ campaign, clientName, creatives, clientView, onOpen }: {
+function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cplTarget = 0 }: {
   campaign: CrmRecord
   clientName: string
+  cplTarget?: number
   creatives: CrmRecord[]
   clientView: boolean
   onOpen: () => void
@@ -112,6 +114,7 @@ function CampaignCard({ campaign, clientName, creatives, clientView, onOpen }: {
           <div><span>CTR</span><strong>{percent(ctr)}</strong></div>
           <div><span>Results</span><strong>{results.toLocaleString()}</strong></div>
         </div>
+        {!clientView && results > 0 && spend > 0 ? <div className={`campaign-cpl ${cplTarget ? (spend / results <= cplTarget ? "is-on-target" : "is-off-target") : ""}`}><span>Cost per lead</span><strong>{money(Math.round(spend / results))}</strong>{cplTarget ? <small>{spend / results <= cplTarget ? "On target" : "Above target"} · target {money(cplTarget)}</small> : <small>Set a target in the client profile</small>}</div> : null}
         <span className="campaign-card-open">View details <ArrowUpRight aria-hidden="true" /></span>
       </button>
     </article>
@@ -258,7 +261,7 @@ function CampaignDrawer({ campaign, state, onClose, onEdit }: {
           {error ? <p className="inline-error" role="alert">{error}</p> : null}
           {notice ? <p className="campaign-action-notice" role="status">{notice}</p> : null}
         </div>
-        {canEdit ? <div className="entity-drawer-footer"><button className="button-secondary" type="button" onClick={() => onEdit(current)} disabled={busy}><Pencil aria-hidden="true" /> Edit campaign fields</button></div> : null}
+        {canEdit ? <div className="entity-drawer-footer"><button className="button-secondary" type="button" onClick={() => onEdit(current)} disabled={busy}><Pencil aria-hidden="true" /> Edit campaign fields</button>{admin ? <button className="finance-danger-button" type="button" disabled={busy} onClick={() => void deleteCrmRecord(current).then((deleted) => { if (deleted) onClose() }).catch((cause) => setError(cause instanceof Error ? cause.message : "The campaign could not be deleted."))}>Delete campaign</button> : null}</div> : null}
       </aside>
     </div>
   )
@@ -322,7 +325,7 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
           <label className="campaign-date-filter"><span>To</span><input aria-label="Campaign end date" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
         </div>
         {visibleCampaigns.length ? <div className={`campaign-work-grid ${view === "list" ? "is-list" : ""}`}>
-          {visibleCampaigns.map((campaign) => <CampaignCard key={campaign.id} campaign={campaign} clientName={clients.find((client) => client.id === campaign.client)?.name || campaign.clientName || "Client"} creatives={creatives.filter((creative) => creative.client === campaign.client)} clientView={clientView} onOpen={() => setSelectedId(campaign.id)} />)}
+          {visibleCampaigns.map((campaign) => <CampaignCard key={campaign.id} campaign={campaign} cplTarget={Number(clients.find((client) => client.id === campaign.client)?.data.cplTarget || 0)} clientName={clients.find((client) => client.id === campaign.client)?.name || campaign.clientName || "Client"} creatives={creatives.filter((creative) => creative.client === campaign.client)} clientView={clientView} onOpen={() => setSelectedId(campaign.id)} />)}
         </div> : <EmptyState title="No campaigns match these filters" description={campaigns.length ? "Clear a filter or adjust the search and date range." : "Create a campaign to start tracking delivery and results."} action={canCreate && campaigns.length === 0 ? <button className="button-primary" type="button" onClick={() => onCreate("campaign")}><Plus aria-hidden="true" /> Add campaign</button> : undefined} />}
       </section>
       {selectedCampaign ? <CampaignDrawer campaign={selectedCampaign} state={state} onClose={() => setSelectedId("")} onEdit={(record) => { setSelectedId(""); onEdit(record) }} /> : null}

@@ -346,7 +346,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
           {showClients && crm ? <ClientsPage state={crm} onCreate={createRecord} onEdit={editRecord} initialClientId={openedClientId} initialTab={openedClientTab} /> : null}
           {showTasks && crm ? <TasksPage state={crm} onCreate={() => createRecord("task")} onEdit={editRecord} /> : null}
           {showPeople && crm ? <PeoplePage state={crm} initialSearch={peopleSearch} /> : null}
-          {showSettings ? <SettingsPage /> : null}
+          {showSettings ? <SettingsPage isOwner={crm?.user.role === "owner"} /> : null}
           {showFinance && crm ? <FinancePage state={crm} requestedInvoiceId={requestedInvoiceId} onRequestHandled={() => setRequestedInvoiceId("")} onCreate={(kind) => createRecord(kind)} onEdit={editRecord} /> : null}
           {showPreferences && crm ? <NotificationPreferencesPage state={crm} /> : null}
           </Suspense>

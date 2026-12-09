@@ -12,6 +12,7 @@ import type { BillingParty, CrmRecord } from "./types"
 import { downloadInvoicePdf, invoiceForDisplay, styledInvoiceStatus } from "./invoice-data"
 import type { FinanceCurrency, FinanceModel } from "./finance-utils"
 import { cash, currencyLabel, dataOf, dateGap, dateKey, dateLabel, downloadCsv, financeExpenseCategories, financeInvoiceStatuses, invoiceNumber, monthKey, monthLabel } from "./finance-utils"
+import { deleteCrmRecord } from "./delete-record"
 
 type FinanceTab = "finance-overview" | "invoice" | "payment" | "expense" | "bank" | "reports"
 type PaymentReport = { id: string; amount?: number; date?: string; reference?: string; status?: string; proof?: { id?: string; name?: string } }
@@ -203,7 +204,7 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
   }
 
   const monthlyReports = useMemo(() => {
-    const byMonth = new Map<string, { month: string; revenue: number; expenses: number }>()
+    const byMonth = new Map<string, { month: string; revenue: number; expenses: number; payroll?: number }>()
     for (const payment of model.payments.filter((item) => model.currencyForPayment(item) === currency)) {
       const month = monthKey(model.dateFor(payment))
       if (!month) continue
@@ -214,8 +215,9 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
     for (const expense of model.expenses.filter((item) => model.currencyForExpense(item) === currency)) {
       const month = monthKey(model.dateFor(expense))
       if (!month) continue
-      const row = byMonth.get(month) || { month, revenue: 0, expenses: 0 }
+      const row = byMonth.get(month) || { month, revenue: 0, expenses: 0, payroll: 0 }
       row.expenses += Number(dataOf(expense).amount || 0)
+      if (["Salary", "Payroll"].includes(String(dataOf(expense).category))) row.payroll = (row.payroll || 0) + Number(dataOf(expense).amount || 0)
       byMonth.set(month, row)
     }
     return [...byMonth.values()].sort((left, right) => left.month.localeCompare(right.month))
@@ -349,13 +351,13 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
     </div>
     <section className="finance-panel finance-table-panel">
       <SearchFilter search={search} setSearch={setSearch} placeholder="Search vendor, category, or client"><FilterSelect label="Category" value={category} onChange={setCategory} options={[["", "All categories"], ...financeExpenseCategories.map((item) => [item, item] as [string, string])]} /><DateFilter label="From" value={from} onChange={setFrom} /><DateFilter label="To" value={to} onChange={setTo} /></SearchFilter>
-      <FinanceTable minWidth={950}><thead><tr>{["Vendor", "Category", "Client", "Campaign", "Bank", "Date", "Amount", "Recurring", "Receipt"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
+      <FinanceTable minWidth={950}><thead><tr>{["Vendor", "Category", "Client", "Campaign", "Bank", "Date", "Amount", "Recurring", "Receipt", ""].map((label, index) => <th key={label || index} scope="col">{label || <span className="sr-only">Actions</span>}</th>)}</tr></thead><tbody>
         {visibleExpenses.length ? visibleExpenses.map((expense) => {
           const data = dataOf(expense)
           const attachment = (data.receipt || (Array.isArray(data.attachments) ? data.attachments[0] : undefined)) as { id?: string; name?: string } | undefined
           const receipt = attachment?.id ? `/api/growiz/files?record=${encodeURIComponent(expense.id)}&kind=expense&file=${encodeURIComponent(attachment.id)}` : ""
-          return <tr key={expense.id}><td><strong>{String(data.vendor || expense.name)}</strong><small>{expense.name}</small></td><td>{String(data.category || "Other")}</td><td>{model.clientName(expense)}</td><td>{model.find(data.campaign)?.name || "—"}</td><td>{model.find(data.bank)?.name || "—"}</td><td>{dateLabel(data.date)}</td><td>{cash(data.amount, model.currencyForExpense(expense))}</td><td>{data.recurring === "true" ? <StatusBadge status="Monthly" /> : "—"}</td><td>{receipt ? <a href={receipt} target="_blank" rel="noopener noreferrer">{attachment?.name || "Receipt"}</a> : "—"}</td></tr>
-        }) : <tr><td colSpan={9}><p className="finance-empty">{model.expenses.length ? "No expenses match these filters." : "No expenses recorded yet."}</p></td></tr>}
+          return <tr key={expense.id}><td><strong>{String(data.vendor || expense.name)}</strong><small>{expense.name}</small></td><td>{String(data.category || "Other")}</td><td>{model.clientName(expense)}</td><td>{model.find(data.campaign)?.name || "—"}</td><td>{model.find(data.bank)?.name || "—"}</td><td>{dateLabel(data.date)}</td><td>{cash(data.amount, model.currencyForExpense(expense))}</td><td>{data.recurring === "true" ? <StatusBadge status="Monthly" /> : "—"}</td><td>{receipt ? <a href={receipt} target="_blank" rel="noopener noreferrer">{attachment?.name || "Receipt"}</a> : "—"}</td><td><button className="finance-danger-button" type="button" aria-label={`Delete expense ${expense.name}`} onClick={() => void deleteCrmRecord(expense).catch((cause) => setError(cause instanceof Error ? cause.message : "The expense could not be deleted."))}>Delete</button></td></tr>
+        }) : <tr><td colSpan={10}><p className="finance-empty">{model.expenses.length ? "No expenses match these filters." : "No expenses recorded yet."}</p></td></tr>}
       </tbody></FinanceTable>
     </section>
   </div>
@@ -421,7 +423,7 @@ function BankTab({ model, bankId, setBankId, direction, setDirection, from, setF
 function ReportsTab({ model, currency, monthlyReports, clientProfit, profitMonth, onProfitMonth, agingInvoices, agingBuckets, onExportAging, onExportPdf, onExportCsv }: {
   model: FinanceModel
   currency: FinanceCurrency
-  monthlyReports: Array<{ month: string; revenue: number; expenses: number }>
+  monthlyReports: Array<{ month: string; revenue: number; expenses: number; payroll?: number }>
   clientProfit: Array<[string, { revenue: number; expenses: number; fee?: number }]>
   profitMonth: string
   onProfitMonth: (month: string) => void
@@ -435,7 +437,7 @@ function ReportsTab({ model, currency, monthlyReports, clientProfit, profitMonth
   return <div className="finance-content">
     <SectionHeader eyebrow="FINANCIAL STATEMENTS" title="Reports" description={`Profit and loss, client profitability, and invoice aging · ${currency} totals.`} actions={<><CsvButton onClick={onExportCsv} /><button className="button-primary" type="button" onClick={onExportPdf}>Download PDF</button></>} />
     <div className="finance-report-grid">
-      <section className="finance-panel"><div className="finance-panel-heading"><div><h2>Profit &amp; loss by month</h2><p>Posted receipts less recorded expenses.</p></div></div><div className="finance-report-table-wrap"><FinanceTable minWidth={430}><thead><tr>{["Month", "Revenue", "Expenses", "Net"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{monthlyReports.length ? monthlyReports.map((row) => <tr key={row.month}><td>{monthLabel(row.month)} {row.month.slice(0, 4)}</td><td>{cash(row.revenue, currency)}</td><td>{cash(row.expenses, currency)}</td><td>{cash(row.revenue - row.expenses, currency)}</td></tr>) : <tr><td colSpan={4}><p className="finance-empty">No posted activity to report yet.</p></td></tr>}</tbody></FinanceTable></div></section>
+      <section className="finance-panel"><div className="finance-panel-heading"><div><h2>Profit &amp; loss by month</h2><p>Money received less all recorded expenses, including salaries and payroll.</p></div></div><div className="finance-report-table-wrap"><FinanceTable minWidth={560}><thead><tr>{["Month", "Revenue", "Salaries & payroll", "All expenses", "Net profit", "Margin"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{monthlyReports.length ? [...monthlyReports].reverse().map((row) => <tr key={row.month}><td>{monthLabel(row.month)} {row.month.slice(0, 4)}</td><td>{cash(row.revenue, currency)}</td><td>{cash(row.payroll || 0, currency)}</td><td>{cash(row.expenses, currency)}</td><td className={row.revenue - row.expenses < 0 ? "is-loss" : ""}>{cash(row.revenue - row.expenses, currency)}</td><td>{row.revenue ? `${Math.round((row.revenue - row.expenses) / row.revenue * 100)}%` : "—"}</td></tr>) : <tr><td colSpan={6}><p className="finance-empty">No posted activity to report yet.</p></td></tr>}</tbody></FinanceTable></div></section>
       <section className="finance-panel finance-panel-wide"><div className="finance-panel-heading"><div><h2>Client profitability</h2><p>Received from each client minus the expenses linked to them. Set each client&apos;s monthly fee in their profile.</p></div><label className="profit-month-select"><span className="sr-only">Period</span><select value={profitMonth} onChange={(event) => onProfitMonth(event.target.value)}><option value="">All time</option>{Array.from({ length: 12 }, (_, index) => { const date = new Date(); date.setDate(1); date.setMonth(date.getMonth() - index); const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`; return <option key={key} value={key}>{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(date)}</option> })}</select></label></div><div className="finance-report-table-wrap"><FinanceTable minWidth={560}><thead><tr>{["Client", "Monthly fee", "Received", "Expenses", "Net profit", "Margin"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{clientProfit.length ? clientProfit.map(([name, row]) => { const net = row.revenue - row.expenses; return <tr key={name}><td>{name}</td><td>{row.fee ? cash(row.fee, currency) : "—"}</td><td>{cash(row.revenue, currency)}</td><td>{cash(row.expenses, currency)}</td><td className={net < 0 ? "is-loss" : ""}>{cash(net, currency)}</td><td>{row.revenue ? `${Math.round(net / row.revenue * 100)}%` : "—"}</td></tr> }) : <tr><td colSpan={6}><p className="finance-empty">No payments or client expenses in this period.</p></td></tr>}</tbody></FinanceTable></div></section>
       <section className="finance-panel"><div className="finance-panel-heading"><div><h2>Invoice aging</h2><p>Outstanding balance by due date · {currency}</p></div><button className="finance-link-button" type="button" onClick={onExportAging}>Export aging CSV</button></div><div className="finance-aging-list">{agingBuckets.map((bucket) => <div className="finance-aging-row" key={bucket.label}><div><span>{bucket.label}</span><strong>{cash(bucket.amount, currency)}</strong></div><div className="finance-aging-track" role="meter" aria-label={`${bucket.label} invoice balance`} aria-valuemin={0} aria-valuemax={maxAging} aria-valuenow={bucket.amount}><i style={{ width: `${Math.round(bucket.amount / maxAging * 100)}%` }} /></div></div>)}</div><div className="finance-report-table-wrap"><FinanceTable minWidth={650}><thead><tr>{["Invoice", "Client", "Due date", "Balance", "Days overdue", "Status"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{agingInvoices.length ? agingInvoices.map((invoice) => <tr key={invoice.id}><td>{invoiceNumber(invoice, model.invoices)}</td><td>{model.clientName(invoice)}</td><td>{dateLabel(dataOf(invoice).due)}</td><td>{cash(model.invoiceDue(invoice), model.currencyForInvoice(invoice))}</td><td>{Math.max(0, -(dateGap(dataOf(invoice).due) || 0))}</td><td><StatusBadge status={model.invoiceState(invoice)} /></td></tr>) : <tr><td colSpan={6}><p className="finance-empty">No open invoices in this currency.</p></td></tr>}</tbody></FinanceTable></div></section>
     </div>

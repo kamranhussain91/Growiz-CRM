@@ -45,10 +45,21 @@ function BasicSettings({ initial, reload }: { initial: Settings; reload: () => P
   </section>
 }
 
-function BackupCard() {
+function BackupCard({ isOwner = false }: { isOwner?: boolean }) {
   const { data, error, mutate } = useSWR<Backups>('/api/growiz/backups', fetcher)
   const [pending, setPending] = useState(false)
   const [notice, setNotice] = useState('')
+  const [restoreId, setRestoreId] = useState('')
+  const [confirmText, setConfirmText] = useState('')
+  async function runRestore() {
+    setPending(true); setNotice('')
+    try {
+      const response = await fetch(`/api/growiz/backups/${encodeURIComponent(restoreId)}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: confirmText }) })
+      if (!response.ok) throw new Error(await responseError(response, 'The backup could not be restored.'))
+      setRestoreId(''); await mutate(); await refreshCrm(); setNotice('Backup restored. A safety backup of the previous data was saved first.')
+    } catch (error) { setNotice(error instanceof Error ? error.message : 'The backup could not be restored.') }
+    finally { setPending(false) }
+  }
   async function runBackup() {
     setPending(true); setNotice('')
     try {
@@ -60,7 +71,13 @@ function BackupCard() {
   }
   return <section className="finance-panel settings-card" aria-labelledby="backups-title">
     <div className="settings-card-heading settings-backup-heading"><div><h2 id="backups-title">Backups</h2><p>Keep a secure copy of your workspace data.</p></div><button className="button-secondary" type="button" onClick={() => void runBackup()} disabled={pending}>{pending ? <><span aria-hidden="true"><GrowizLoading kind="login" /></span>Backing up…</> : 'Back up now'}</button></div>
-    {error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="dialog" /> : <><p className="settings-status">Automatic daily backup · Last backup: {formatDate(data.lastBackup)} · Next: {formatDate(data.nextBackup)}</p>{data.backups.length ? <ul className="settings-backup-list">{data.backups.map((backup) => <li key={backup.id}><div><strong>{formatDate(backup.created_at)}</strong><span>{size(backup.size_bytes)} · {backup.status === 'completed' ? 'Completed' : 'Failed'} <span className="settings-tag">{backup.trigger === 'auto' ? 'Automatic' : 'Manual'}</span></span></div>{backup.status === 'completed' ? <a className="button-secondary" href={`/api/growiz/backups/${encodeURIComponent(backup.id)}/download`}>Download</a> : <button className="button-secondary" type="button" disabled>Download</button>}</li>)}</ul> : <p className="settings-empty">No backups yet. The first backup runs automatically tonight.</p>}</>}
+    {error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="dialog" /> : <><p className="settings-status">Automatic daily backup · Last backup: {formatDate(data.lastBackup)} · Next: {formatDate(data.nextBackup)}</p>{data.backups.length ? <ul className="settings-backup-list">{data.backups.map((backup) => <li key={backup.id}><div><strong>{formatDate(backup.created_at)}</strong><span>{size(backup.size_bytes)} · {backup.status === 'completed' ? 'Completed' : 'Failed'} <span className="settings-tag">{backup.trigger === 'auto' ? 'Automatic' : 'Manual'}</span></span></div><span className="settings-backup-actions">{backup.status === 'completed' ? <a className="button-secondary" href={`/api/growiz/backups/${encodeURIComponent(backup.id)}/download`}>Download</a> : <button className="button-secondary" type="button" disabled>Download</button>}{isOwner && backup.status === 'completed' ? <button className="finance-danger-button" type="button" onClick={() => { setRestoreId(backup.id); setConfirmText(''); setNotice('') }}>Restore</button> : null}</span></li>)}</ul> : <p className="settings-empty">No backups yet. The first backup runs automatically tonight.</p>}</>}
+    {restoreId ? <div className="finance-reopen" role="dialog" aria-labelledby="restore-title">
+      <h3 id="restore-title">Restore the backup from {formatDate(data?.backups.find((item) => item.id === restoreId)?.created_at ?? null)}?</h3>
+      <p>Clients, tasks, campaigns, creatives, invoices, payments, expenses, bank entries, meetings and messages go back to how they were at that time. Anything added since is removed. Logins and passwords are not changed. A safety backup of the current data is taken first.</p>
+      <label>Type RESTORE to confirm<input value={confirmText} onChange={(event) => setConfirmText(event.target.value)} autoComplete="off" /></label>
+      <div><button className="button-secondary" type="button" disabled={pending} onClick={() => setRestoreId('')}>Cancel</button><button className="finance-danger-button" type="button" disabled={pending || confirmText !== 'RESTORE'} onClick={() => void runRestore()}>{pending ? 'Restoring…' : 'Restore backup'}</button></div>
+    </div> : null}
     {notice ? <p role="status">{notice}</p> : null}
   </section>
 }
@@ -73,7 +90,7 @@ const ACTION_LABELS: Record<string, string> = {
   assetComment: "Commented on", moveAsset: "Moved", assetFolder: "Changed folder", deleteAssets: "Deleted files from", deleteAssetFolder: "Deleted folder",
   reportPayment: "Reported payment for", confirmPaymentReport: "Confirmed payment for", settleInvoice: "Recorded full payment for", bankEntry: "Bank entry",
   saveMeeting: "Saved meeting", meetingActionToTask: "Created task from meeting", setCampaignSharing: "Changed client sharing for", saveCampaignSnapshot: "Updated results for",
-  logTime: "Logged time on", passwordReset: "Reset their password",
+  logTime: "Logged time on", passwordReset: "Reset their password", delete: "Deleted", reopenInvoice: "Reversed payment and reopened", restoreBackup: "Restored backup from", createOnboardingTasks: "Created onboarding checklist for", requestClientAccess: "Requested access to",
 }
 const KIND_LABELS: Record<string, string> = { task: "task", client: "client", lead: "lead", campaign: "campaign", creative: "creative", asset: "asset", invoice: "invoice", payment: "payment", expense: "expense", bank: "bank account" }
 
@@ -92,7 +109,7 @@ function ActivityLogCard() {
   </section>
 }
 
-export function SettingsPage() {
+export function SettingsPage({ isOwner = false }: { isOwner?: boolean }) {
   const { data, error, mutate } = useSWR<{ settings: Settings }>('/api?route=crm&scope=settings', fetcher)
-  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="tab" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} /><BackupCard /><ActivityLogCard /></>}</div>
+  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="tab" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} /><BackupCard isOwner={isOwner} /><ActivityLogCard /></>}</div>
 }

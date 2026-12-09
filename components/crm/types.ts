@@ -82,6 +82,7 @@ export type CrmState = {
     bankName?: string
   }>
   passwordMode?: string
+  accessRequests?: Array<{ id: string; created_at: number; actor: string; actor_name: string; role: string; record_name: string }>
 }
 
 export function recordText(record: CrmRecord, key: string) {

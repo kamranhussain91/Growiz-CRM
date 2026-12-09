@@ -27,3 +27,4 @@
 .settings-activity-list em { color: var(--muted-foreground); font-style: normal; }
 .settings-activity-list time { color: var(--muted-foreground); font-size: 10px; white-space: nowrap; }
 @media (max-width: 640px) { .settings-activity-list li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+.settings-backup-actions { display: inline-flex; gap: 6px; } .finance-reopen input { min-height: 34px; border: 1px solid var(--input); border-radius: 8px; background: var(--background); padding: 0 10px; color: var(--foreground); font-weight: 400; }

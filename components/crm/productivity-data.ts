@@ -1,5 +1,5 @@
 import type { CrmNotificationMessage, CrmRecord, CrmState } from "./types"
-import { isTeamRole } from "./roles"
+import { isAdminRole, isTeamRole } from "./roles"
 
 export const notificationPreferenceLabels = [
   ["newMessages", "New messages", "When a teammate or client replies to a task conversation."],
@@ -110,13 +110,18 @@ export function buildNotifications(state: CrmState): NotificationItem[] {
   const clients = new Map(state.records.filter((record) => record.kind === "client").map((record) => [record.id, record.name]))
   const preferences = state.notificationPreferences || {}
 
+  // Admins: team members asking for access to a client (opens People & access).
+  if (isAdminRole(state.user.role)) for (const request of state.accessRequests || []) {
+    const record = { id: `access-${request.id}`, kind: "member", name: request.actor_name || request.actor, data: {} } as CrmRecord
+    push(`access-request:${request.id}`, record, "Access request", `${request.actor_name || request.actor} asked for access to ${request.record_name}`, request.created_at)
+  }
   for (const record of state.records) {
     const clientName = record.clientName || clients.get(record.client || "") || "Workspace"
     const changedAt = record.data.updatedAt || record.data.createdAt ? notificationTime(record.data.updatedAt || record.data.createdAt) : Date.now()
     if (record.kind === "task" && !isComplete(record)) {
       const due = dueDate(record)
       const offset = due ? dayDifference(due) : null
-      if (preferences.taskAssigned !== false && isTeamRole(state.user.role) && record.assignee === state.user.email) {
+      if (preferences.taskAssigned !== false && (isTeamRole(state.user.role) || isAdminRole(state.user.role)) && record.assignee === state.user.email) {
         const id = `task-assigned:${record.id}:${record.assignee}`
         push(id, record, "Task assigned", `${clientName} · ${record.name}`, changedAt)
       }
@@ -131,6 +136,17 @@ export function buildNotifications(state: CrmState): NotificationItem[] {
     }
 
     const status = String(record.data.status || "").toLowerCase()
+    // Task workflow alerts: admins see what needs their action; the assignee hears back about their work.
+    if (record.kind === "task") {
+      const admin = isAdminRole(state.user.role)
+      const activity = Array.isArray(record.data.activity) ? record.data.activity as Array<{ created?: number }> : []
+      const lastChange = notificationTime(activity.at(-1)?.created || changedAt)
+      if (admin && status === "in review") push(`task-review:${record.id}:${record.version || 1}`, record, "Ready for your approval", `${clientName} · ${record.name}${record.workerName ? ` · ${record.workerName}` : ""}`, lastChange)
+      if (admin && !record.assignee && record.data.requestedByRole === "client" && status !== "complete") push(`task-request:${record.id}`, record, "New client request", `${clientName} · ${record.name}`, lastChange)
+      if (admin && !record.assignee && record.data.unassignedReason && status !== "complete") push(`task-released:${record.id}:${record.data.unassignedAt}`, record, "Task needs a new owner", `${clientName} · ${record.name} · ${String(record.data.unassignedReason)}`, notificationTime(record.data.unassignedAt || lastChange))
+      if (status === "complete" && record.data.approvedBy && (admin || record.assignee === state.user.email)) push(`task-approved:${record.id}:${record.data.approvedAt}`, record, "Work approved", `${clientName} · ${record.name} · by ${String(record.data.approvedBy)}`, notificationTime(record.data.approvedAt || lastChange))
+      if (preferences.changeRequested !== false && status === "in progress" && record.data.changeReason && (admin || record.assignee === state.user.email)) push(`task-changes:${record.id}:${record.version || 1}`, record, "Changes requested", `${clientName} · ${record.name} · ${String(record.data.changeReason).slice(0, 80)}`, lastChange)
+    }
     if (record.kind === "creative" && status === "in review" && preferences.creativeReview !== false) {
       push(`creative-review:${record.id}:${record.version || 1}`, record, "Creative ready for review", `${clientName} · ${record.name}`, changedAt)
     }

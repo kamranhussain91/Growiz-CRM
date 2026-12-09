@@ -295,7 +295,7 @@ export function TopBar({ user, activeLabel, records, notifications, onMarkNotifi
           {noticeOpen ? <NotificationPanel
             items={notifications}
             onMarkRead={onMarkNotificationsRead}
-            onOpen={(item) => { onNavigate(sectionForRecord(item.record)); onOpenRecord(item.record); setNoticeOpen(false) }}
+            onOpen={(item) => { onNavigate(sectionForRecord(item.record)); if (item.record.kind !== "member") onOpenRecord(item.record); setNoticeOpen(false) }}
             onPreferences={() => { setNoticeOpen(false); onNavigate("preferences") }}
             onConfirmPayment={(item) => item.reportId ? confirmReport(item.record, item.reportId) : Promise.resolve()}
             confirmingReportId={confirmingReport}
