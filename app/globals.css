@@ -2344,3 +2344,37 @@ html:has(.login-page) { background: #F7F6FB; }
 .task-time-list li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 8px; border-bottom: 1px solid var(--border); padding: 5px 0; font-size: 11px; }
 .task-time-list span { overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 .task-time-list small { color: var(--muted-foreground); font-size: 10px; }
+.finance-reopen { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 35%, var(--border)); border-radius: 10px; background: color-mix(in srgb, var(--danger, #dc2626) 5%, var(--card)); padding: 14px; }
+.finance-reopen h3 { margin: 0; font-size: 13px; }
+.finance-reopen p { margin: 0; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; }
+.finance-reopen label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 600; }
+.finance-reopen textarea { border: 1px solid var(--input); border-radius: 8px; background: var(--background); padding: 8px 10px; color: var(--foreground); font: inherit; font-weight: 400; }
+.finance-reopen > div { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Client profitability (admin) */
+.profit-month-select select { min-height: 36px; border: 1px solid var(--input); border-radius: 8px; background: var(--background); padding: 0 10px; color: var(--foreground); }
+.profit-hint { margin: 0 0 12px; border-radius: 8px; background: var(--muted); padding: 10px 12px; color: var(--muted-foreground); font-size: 11px; }
+.profit-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 9px; margin-bottom: 16px; }
+.profit-cards > div { display: flex; flex-direction: column; gap: 5px; border: 1px solid var(--border); border-radius: 9px; background: var(--background); padding: 12px; }
+.profit-cards span { color: var(--muted-foreground); font-size: 10px; }
+.profit-cards strong { font-size: 15px; font-weight: 650; }
+.profit-cards small { color: var(--muted-foreground); font-size: 10px; }
+.profit-cards .is-profit strong { color: var(--success, #15803d); }
+.profit-cards .is-loss strong, .profit-table .is-loss { color: var(--danger, #dc2626); }
+.profit-section { margin-top: 16px; }
+.profit-section h3 { margin: 0 0 8px; font-size: 12px; }
+.profit-expenses { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.profit-expenses li { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--border); padding: 8px 2px; }
+.profit-expenses span { display: flex; flex-direction: column; }
+.profit-expenses strong { font-size: 11px; }
+.profit-expenses small { color: var(--muted-foreground); font-size: 10px; }
+.profit-expenses b { font-size: 11px; font-variant-numeric: tabular-nums; }
+.profit-table-wrap { overflow-x: auto; }
+.profit-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; }
+.profit-table th, .profit-table td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: right; }
+.profit-table th:first-child { text-align: left; }
+.profit-table thead th { color: var(--muted-foreground); font-size: 10px; font-weight: 600; }
+.profit-table tr.is-selected { background: var(--muted); }
+.profit-table tfoot th, .profit-table tfoot td { font-weight: 650; }
+.finance-panel td.is-loss { color: var(--danger, #dc2626); }
+.finance-report-grid > .finance-panel-wide { grid-column: 1 / -1; }

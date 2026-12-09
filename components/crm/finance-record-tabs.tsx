@@ -73,6 +73,26 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
   const [confirming, setConfirming] = useState("")
   const [error, setError] = useState("")
   const [statusBusy, setStatusBusy] = useState("")
+  const [reopen, setReopen] = useState<{ invoice: CrmRecord; reason: string } | null>(null)
+
+  /** Paid -> Pending: reverses every payment on the invoice and its bank credit, with a reason kept in the invoice history. */
+  async function confirmReopen() {
+    if (!reopen) return
+    const { invoice, reason } = reopen
+    if (reason.trim().length < 3) { setError("Add a short reason for changing this invoice back to pending."); return }
+    setStatusBusy(invoice.id)
+    setError("")
+    try {
+      await crmAction({ action: "reopenInvoice", id: invoice.id, version: invoice.version, reason: reason.trim() })
+      setReopen(null)
+      await refreshCrm()
+    } catch (cause) {
+      if (cause instanceof CrmActionError && cause.status === 409) await refreshCrm().catch(() => {})
+      setError(cause instanceof Error ? cause.message : "The invoice could not be changed back to pending.")
+    } finally {
+      setStatusBusy("")
+    }
+  }
 
   const isInRange = (date: string) => (!from || date >= from) && (!to || date <= to)
   const matching = (text: string) => !search || text.toLowerCase().includes(search.trim().toLowerCase())
@@ -105,6 +125,7 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
   })
 
   async function changeInvoiceStatus(invoice: CrmRecord, next: string) {
+    if (next === "Reopen") { setReopen({ invoice, reason: "" }); return }
     const number = invoiceNumber(invoice, model.invoices)
     const message = next === "Paid" ? `Mark ${number} as paid? The full remaining balance is recorded as received in the invoice's receiving bank, and the client sees it as paid.` : next === "Void" ? `Void ${number}? Posted payments cannot be voided.` : `Reopen ${number} as pending?`
     if (!window.confirm(message)) return
@@ -200,22 +221,22 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
     return [...byMonth.values()].sort((left, right) => left.month.localeCompare(right.month))
   }, [currency, model])
 
+  const [profitMonth, setProfitMonth] = useState("")
+  // Per-client profit: payments received minus expenses linked to the client, for one month or all time. Fee comes from the client profile.
   const clientProfit = useMemo(() => {
-    const totals = new Map<string, { revenue: number; expenses: number }>()
-    for (const payment of model.payments.filter((item) => model.currencyForPayment(item) === currency)) {
-      const client = model.clientName(payment)
-      const item = totals.get(client) || { revenue: 0, expenses: 0 }
-      item.revenue += Number(dataOf(payment).amount || 0)
-      totals.set(client, item)
+    const inMonth = (record: CrmRecord) => !profitMonth || String(dataOf(record).date || "").startsWith(profitMonth)
+    const totals = new Map<string, { revenue: number; expenses: number; fee: number }>()
+    const row = (record: CrmRecord) => {
+      const name = model.clientName(record)
+      const client = model.find(record.client)
+      const item = totals.get(name) || { revenue: 0, expenses: 0, fee: Number(client ? dataOf(client).monthlyFee || 0 : 0) }
+      totals.set(name, item)
+      return item
     }
-    for (const expense of model.expenses.filter((item) => model.currencyForExpense(item) === currency && item.client)) {
-      const client = model.clientName(expense)
-      const item = totals.get(client) || { revenue: 0, expenses: 0 }
-      item.expenses += Number(dataOf(expense).amount || 0)
-      totals.set(client, item)
-    }
-    return [...totals.entries()].sort((left, right) => right[1].revenue - left[1].revenue)
-  }, [currency, model])
+    for (const payment of model.payments.filter((item) => model.currencyForPayment(item) === currency && inMonth(item))) row(payment).revenue += Number(dataOf(payment).amount || 0)
+    for (const expense of model.expenses.filter((item) => model.currencyForExpense(item) === currency && item.client && inMonth(item))) row(expense).expenses += Number(dataOf(expense).amount || 0)
+    return [...totals.entries()].sort((left, right) => (right[1].revenue - right[1].expenses) - (left[1].revenue - left[1].expenses))
+  }, [model, currency, profitMonth])
 
   const agingInvoices = model.invoices.filter((invoice) => model.currencyForInvoice(invoice) === currency && model.invoiceDue(invoice) > 0 && !["Draft", "Void"].includes(model.invoiceState(invoice)))
     .sort((left, right) => String(dataOf(left).due || "").localeCompare(String(dataOf(right).due || "")))
@@ -280,10 +301,16 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
         <DateFilter label="From" value={from} onChange={setFrom} /><DateFilter label="To" value={to} onChange={setTo} />
       </SearchFilter>
       {error ? <p className="finance-inline-error" role="alert">{error}</p> : null}
+      {reopen ? <div className="finance-reopen" role="dialog" aria-labelledby="reopen-title">
+        <h3 id="reopen-title">Change {invoiceNumber(reopen.invoice, model.invoices)} back to pending?</h3>
+        <p>{cash(model.invoicePaid(reopen.invoice), model.currencyForInvoice(reopen.invoice))} recorded on this invoice will be reversed: the payment is removed and the receiving bank balance goes down by the same amount. The reason is saved in the invoice history.</p>
+        <label>Reason<textarea rows={2} maxLength={500} autoFocus value={reopen.reason} onChange={(event) => setReopen({ ...reopen, reason: event.target.value })} placeholder="e.g. Cheque bounced, payment marked by mistake" /></label>
+        <div><button className="button-secondary" type="button" disabled={statusBusy === reopen.invoice.id} onClick={() => setReopen(null)}>Cancel</button><button className="finance-danger-button" type="button" disabled={statusBusy === reopen.invoice.id || reopen.reason.trim().length < 3} onClick={() => void confirmReopen()}>{statusBusy === reopen.invoice.id ? "Reversing…" : "Reverse payment and set pending"}</button></div>
+      </div> : null}
       <RecordPager key={JSON.stringify([search, status, clientId, from, to])} records={visibleInvoices}>{(page) => <FinanceTable minWidth={920}><thead><tr>{["Invoice", "Client", "Issue date", "Due date", "Amount", "Paid", "Balance", "Status", "PDF"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>
         {page.length ? page.map((invoice) => {
           const label = styledInvoiceStatus(invoice, model.invoicePaid(invoice))
-          return <tr key={invoice.id}><td><button className="finance-table-primary" type="button" onClick={() => onOpenInvoice(invoice)}>{invoiceNumber(invoice, model.invoices)}<small>{invoice.name}</small></button></td><td>{model.clientName(invoice)}</td><td>{dateLabel(dataOf(invoice).date)}</td><td>{dateLabel(dataOf(invoice).due)}</td><td>{cash(dataOf(invoice).amount, model.currencyForInvoice(invoice))}</td><td>{cash(model.invoicePaid(invoice), model.currencyForInvoice(invoice))}</td><td>{cash(model.invoiceDue(invoice), model.currencyForInvoice(invoice))}</td><td>{dataOf(invoice).status === "Draft" ? <span className="invoice-paper-status" data-status={label}>{label}</span> : <select className="invoice-status-select" data-status={label} aria-label={`Status for ${invoiceNumber(invoice, model.invoices)}`} disabled={statusBusy === invoice.id || label === "PAID"} value={label} onChange={(event) => void changeInvoiceStatus(invoice, event.target.value)}><option value={label} disabled>{label}</option>{label === "VOID" ? <option value="Pending">Pending</option> : <><option value="Paid">Paid</option><option value="Void">Void</option></>}</select>}</td><td><button className="button-secondary" type="button" aria-label={`Download PDF for ${invoiceNumber(invoice, model.invoices)}`} onClick={() => void downloadInvoiceRow(invoice)}>Download</button></td></tr>
+          return <tr key={invoice.id}><td><button className="finance-table-primary" type="button" onClick={() => onOpenInvoice(invoice)}>{invoiceNumber(invoice, model.invoices)}<small>{invoice.name}</small></button></td><td>{model.clientName(invoice)}</td><td>{dateLabel(dataOf(invoice).date)}</td><td>{dateLabel(dataOf(invoice).due)}</td><td>{cash(dataOf(invoice).amount, model.currencyForInvoice(invoice))}</td><td>{cash(model.invoicePaid(invoice), model.currencyForInvoice(invoice))}</td><td>{cash(model.invoiceDue(invoice), model.currencyForInvoice(invoice))}</td><td>{dataOf(invoice).status === "Draft" ? <span className="invoice-paper-status" data-status={label}>{label}</span> : <select className="invoice-status-select" data-status={label} aria-label={`Status for ${invoiceNumber(invoice, model.invoices)}`} disabled={statusBusy === invoice.id} value={label} onChange={(event) => void changeInvoiceStatus(invoice, event.target.value)}><option value={label} disabled>{label}</option>{label === "VOID" ? <option value="Pending">Pending</option> : label === "PAID" ? <option value="Reopen">Pending (reverse payment)</option> : model.invoicePaid(invoice) > 0 ? <><option value="Paid">Paid (record remaining)</option><option value="Reopen">Pending (reverse payments)</option></> : <><option value="Paid">Paid</option><option value="Void">Void</option></>}</select>}</td><td><button className="button-secondary" type="button" aria-label={`Download PDF for ${invoiceNumber(invoice, model.invoices)}`} onClick={() => void downloadInvoiceRow(invoice)}>Download</button></td></tr>
         }) : <tr><td colSpan={9}><p className="finance-empty">{model.invoices.length ? "No invoices match these filters." : "No invoices yet. Create an invoice to start tracking client billing."}</p></td></tr>}
       </tbody></FinanceTable>}</RecordPager>
     </section>
@@ -335,7 +362,7 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
 
   if (tab === "bank") return <BankTab model={model} bankId={bankId} setBankId={setBankId} direction={direction} setDirection={setDirection} from={from} setFrom={setFrom} to={to} setTo={setTo} onNewRecord={() => onNewRecord("bank")} onEditBank={onEditBank} onBankEntry={onBankEntry} onExport={exportLedger} />
 
-  return <ReportsTab model={model} currency={currency} monthlyReports={monthlyReports} clientProfit={clientProfit} agingInvoices={agingInvoices} agingBuckets={agingBuckets} onExportAging={openAgingCsv} onExportPdf={() => void exportReportPdf()} onExportCsv={() => exportReportsCsv(model, currency, monthlyReports, clientProfit, agingInvoices)} />
+  return <ReportsTab model={model} currency={currency} monthlyReports={monthlyReports} clientProfit={clientProfit} profitMonth={profitMonth} onProfitMonth={setProfitMonth} agingInvoices={agingInvoices} agingBuckets={agingBuckets} onExportAging={openAgingCsv} onExportPdf={() => void exportReportPdf()} onExportCsv={() => exportReportsCsv(model, currency, monthlyReports, clientProfit, agingInvoices)} />
 }
 
 function ExpenseBreakdown({ model, currency }: { model: FinanceModel; currency: FinanceCurrency }) {
@@ -391,11 +418,13 @@ function BankTab({ model, bankId, setBankId, direction, setDirection, from, setF
   </div>
 }
 
-function ReportsTab({ model, currency, monthlyReports, clientProfit, agingInvoices, agingBuckets, onExportAging, onExportPdf, onExportCsv }: {
+function ReportsTab({ model, currency, monthlyReports, clientProfit, profitMonth, onProfitMonth, agingInvoices, agingBuckets, onExportAging, onExportPdf, onExportCsv }: {
   model: FinanceModel
   currency: FinanceCurrency
   monthlyReports: Array<{ month: string; revenue: number; expenses: number }>
-  clientProfit: Array<[string, { revenue: number; expenses: number }]>
+  clientProfit: Array<[string, { revenue: number; expenses: number; fee?: number }]>
+  profitMonth: string
+  onProfitMonth: (month: string) => void
   agingInvoices: CrmRecord[]
   agingBuckets: Array<{ label: string; amount: number }>
   onExportAging: () => void
@@ -407,7 +436,7 @@ function ReportsTab({ model, currency, monthlyReports, clientProfit, agingInvoic
     <SectionHeader eyebrow="FINANCIAL STATEMENTS" title="Reports" description={`Profit and loss, client profitability, and invoice aging · ${currency} totals.`} actions={<><CsvButton onClick={onExportCsv} /><button className="button-primary" type="button" onClick={onExportPdf}>Download PDF</button></>} />
     <div className="finance-report-grid">
       <section className="finance-panel"><div className="finance-panel-heading"><div><h2>Profit &amp; loss by month</h2><p>Posted receipts less recorded expenses.</p></div></div><div className="finance-report-table-wrap"><FinanceTable minWidth={430}><thead><tr>{["Month", "Revenue", "Expenses", "Net"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{monthlyReports.length ? monthlyReports.map((row) => <tr key={row.month}><td>{monthLabel(row.month)} {row.month.slice(0, 4)}</td><td>{cash(row.revenue, currency)}</td><td>{cash(row.expenses, currency)}</td><td>{cash(row.revenue - row.expenses, currency)}</td></tr>) : <tr><td colSpan={4}><p className="finance-empty">No posted activity to report yet.</p></td></tr>}</tbody></FinanceTable></div></section>
-      <section className="finance-panel"><div className="finance-panel-heading"><div><h2>Client profitability</h2><p>Collected revenue less expenses linked to each client.</p></div></div><div className="finance-report-table-wrap"><FinanceTable minWidth={430}><thead><tr>{["Client", "Revenue", "Expenses", "Net"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{clientProfit.length ? clientProfit.map(([name, row]) => <tr key={name}><td>{name}</td><td>{cash(row.revenue, currency)}</td><td>{cash(row.expenses, currency)}</td><td>{cash(row.revenue - row.expenses, currency)}</td></tr>) : <tr><td colSpan={4}><p className="finance-empty">Link expenses to a client to see profitability.</p></td></tr>}</tbody></FinanceTable></div></section>
+      <section className="finance-panel finance-panel-wide"><div className="finance-panel-heading"><div><h2>Client profitability</h2><p>Received from each client minus the expenses linked to them. Set each client&apos;s monthly fee in their profile.</p></div><label className="profit-month-select"><span className="sr-only">Period</span><select value={profitMonth} onChange={(event) => onProfitMonth(event.target.value)}><option value="">All time</option>{Array.from({ length: 12 }, (_, index) => { const date = new Date(); date.setDate(1); date.setMonth(date.getMonth() - index); const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`; return <option key={key} value={key}>{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(date)}</option> })}</select></label></div><div className="finance-report-table-wrap"><FinanceTable minWidth={560}><thead><tr>{["Client", "Monthly fee", "Received", "Expenses", "Net profit", "Margin"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{clientProfit.length ? clientProfit.map(([name, row]) => { const net = row.revenue - row.expenses; return <tr key={name}><td>{name}</td><td>{row.fee ? cash(row.fee, currency) : "—"}</td><td>{cash(row.revenue, currency)}</td><td>{cash(row.expenses, currency)}</td><td className={net < 0 ? "is-loss" : ""}>{cash(net, currency)}</td><td>{row.revenue ? `${Math.round(net / row.revenue * 100)}%` : "—"}</td></tr> }) : <tr><td colSpan={6}><p className="finance-empty">No payments or client expenses in this period.</p></td></tr>}</tbody></FinanceTable></div></section>
       <section className="finance-panel"><div className="finance-panel-heading"><div><h2>Invoice aging</h2><p>Outstanding balance by due date · {currency}</p></div><button className="finance-link-button" type="button" onClick={onExportAging}>Export aging CSV</button></div><div className="finance-aging-list">{agingBuckets.map((bucket) => <div className="finance-aging-row" key={bucket.label}><div><span>{bucket.label}</span><strong>{cash(bucket.amount, currency)}</strong></div><div className="finance-aging-track" role="meter" aria-label={`${bucket.label} invoice balance`} aria-valuemin={0} aria-valuemax={maxAging} aria-valuenow={bucket.amount}><i style={{ width: `${Math.round(bucket.amount / maxAging * 100)}%` }} /></div></div>)}</div><div className="finance-report-table-wrap"><FinanceTable minWidth={650}><thead><tr>{["Invoice", "Client", "Due date", "Balance", "Days overdue", "Status"].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{agingInvoices.length ? agingInvoices.map((invoice) => <tr key={invoice.id}><td>{invoiceNumber(invoice, model.invoices)}</td><td>{model.clientName(invoice)}</td><td>{dateLabel(dataOf(invoice).due)}</td><td>{cash(model.invoiceDue(invoice), model.currencyForInvoice(invoice))}</td><td>{Math.max(0, -(dateGap(dataOf(invoice).due) || 0))}</td><td><StatusBadge status={model.invoiceState(invoice)} /></td></tr>) : <tr><td colSpan={6}><p className="finance-empty">No open invoices in this currency.</p></td></tr>}</tbody></FinanceTable></div></section>
     </div>
   </div>
