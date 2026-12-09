@@ -20,7 +20,7 @@
 | CRON_SECRET | Random bearer secret used to authenticate the daily reminder cron endpoint |
 
 5. Deploy. On the first production API connection, runtime initialization applies pending database migrations. This change adds email-delivery tracking (`0007_email_notification_deliveries.sql`) and a PBKDF2 iteration column (`0008_workspace_password_iterations.sql`). It creates the first owner when the database has none. Existing 100,000-iteration password hashes are upgraded to 600,000 iterations at the next successful sign-in. Remove INITIAL_OWNER_PASSWORD after confirming first access; later deployments preserve the existing password.
-6. Ensure the Resend sender domain is verified and that the Vercel project has the variables above in Production. The included vercel.json schedules a daily Vercel Cron at 09:00 UTC; set CRON_SECRET to authenticate due-date reminders, which send once per task/date.
+6. Ensure the Resend sender domain is verified and that the Vercel project has the variables above in Production. The included vercel.json schedules a daily Vercel Cron at 04:00 UTC (9:00 AM Pakistan time); set CRON_SECRET to authenticate due-date reminders, which send once per task/date.
 7. Open **People & access** to create the team's and clients' logins. Set a display name for each team member. For a client, select the business they belong to.
 
 [Vercel GitHub integration](https://vercel.com/docs/git/vercel-for-github) · [Turso database reference](https://docs.turso.tech/sdk/ts/reference)

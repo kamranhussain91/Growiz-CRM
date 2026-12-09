@@ -5,6 +5,7 @@ import { CalendarClock, Columns3, List, Plus, Search } from "lucide-react"
 import { CrmRecord, CrmState, recordText } from "./types"
 import { crmAction, refreshCrm } from "./client-api"
 import { DataTable, DataTableColumn, DueBadge, EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
+import { isTeamRole } from "./roles"
 
 const stages = ["New", "Contacted", "Proposal", "Won", "Lost"]
 type PipelinePageProps = {
@@ -114,7 +115,7 @@ export function PipelinePage({ state, onCreate, onEdit, onOpenClient }: Pipeline
   const [error, setError] = useState("")
   const leads = useMemo(() => state.records.filter((record) => record.kind === "lead"), [state.records])
   const campaigns = useMemo(() => state.records.filter((record) => record.kind === "campaign"), [state.records])
-  const team = useMemo(() => state.members.filter((member) => member.active && member.role === "team"), [state.members])
+  const team = useMemo(() => state.members.filter((member) => member.active && isTeamRole(member.role)), [state.members])
   const selectedLead = leads.find((record) => record.id === selectedId) || null
   const visible = useMemo(() => leads.filter((lead) => {
     const campaign = state.records.find((record) => record.id === recordText(lead, "campaign"))

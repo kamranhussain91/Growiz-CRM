@@ -10,6 +10,7 @@ import { formatCrmDateTime } from "./productivity-data"
 import { showToast } from "./feedback"
 import { GrowizLoading } from "./loading"
 import styles from "./productivity.module.css"
+import { isAdminRole, isTeamRole } from "./roles"
 
 type MeetingDraft = {
   id?: string
@@ -40,7 +41,7 @@ function isUpcoming(meeting: CrmMeeting) {
 
 function attendeeOptions(state: CrmState, client: CrmRecord): CrmMember[] {
   const assigned = new Set((state.assignments || []).filter((item) => item.client_id === client.id).map((item) => item.member_email))
-  const members = state.members.filter((member) => member.role === "team" && Boolean(member.active) && (state.user.role !== "team" || assigned.has(member.email)))
+  const members = state.members.filter((member) => Boolean(member.active) && (isAdminRole(member.role) || (isTeamRole(member.role) && (!isTeamRole(state.user.role) || assigned.has(member.email)))))
   const unique = new Map(members.map((member) => [member.email, member]))
   const contactEmail = String(client.data.email || "").toLowerCase()
   if (contactEmail && !unique.has(contactEmail)) unique.set(contactEmail, { email: contactEmail, role: "client", active: true, display_name: String(client.data.contact || "Client contact") })
@@ -54,7 +55,7 @@ export function MeetingsPanel({ client, state }: { client: CrmRecord; state: Crm
   const [error, setError] = useState("")
   const [saving, setSaving] = useState(false)
   const [convertingAction, setConvertingAction] = useState("")
-  const canManage = ["owner", "admin", "team"].includes(state.user.role)
+  const canManage = (["owner", "admin"].includes(state.user.role) || isTeamRole(state.user.role))
   const meetings = (state.meetings || []).filter((meeting) => meeting.client_id === client.id).sort((a, b) => a.starts_at.localeCompare(b.starts_at))
   const upcoming = meetings.filter(isUpcoming)
   const history = meetings.filter((meeting) => !isUpcoming(meeting)).sort((a, b) => b.starts_at.localeCompare(a.starts_at))
@@ -147,7 +148,7 @@ export function MeetingsPanel({ client, state }: { client: CrmRecord; state: Crm
           <fieldset className={styles.assignmentFieldset}><legend>Action items</legend><p>Convert a saved action into a task for the assigned client team.</p>
             {draft.action_items.length ? <div className={styles.actionItemList}>{draft.action_items.map((action) => <div className={styles.actionItem} key={action.id}>
               <label className={styles.fieldLabel}>Action<input type="text" required minLength={2} maxLength={180} disabled={readOnly || saving || Boolean(action.taskId)} value={action.title} onChange={(event) => updateAction(action.id, { title: event.target.value })} placeholder="e.g. Share revised media plan" /></label>
-              <div className={styles.actionItemFields}><label className={styles.fieldLabel}>Due date<input type="date" disabled={readOnly || saving || Boolean(action.taskId)} value={action.dueDate || ""} onChange={(event) => updateAction(action.id, { dueDate: event.target.value })} /></label><label className={styles.fieldLabel}>Assignee<select disabled={readOnly || saving || Boolean(action.taskId)} value={action.assignee || ""} onChange={(event) => updateAction(action.id, { assignee: event.target.value })}><option value="">Unassigned</option>{options.filter((person) => person.role === "team").map((person) => <option key={person.email} value={person.email}>{person.display_name || person.email}</option>)}</select></label></div>
+              <div className={styles.actionItemFields}><label className={styles.fieldLabel}>Due date<input type="date" disabled={readOnly || saving || Boolean(action.taskId)} value={action.dueDate || ""} onChange={(event) => updateAction(action.id, { dueDate: event.target.value })} /></label><label className={styles.fieldLabel}>Assignee<select disabled={readOnly || saving || Boolean(action.taskId)} value={action.assignee || ""} onChange={(event) => updateAction(action.id, { assignee: event.target.value })}><option value="">Unassigned</option>{options.filter((person) => isTeamRole(person.role) || isAdminRole(person.role)).map((person) => <option key={person.email} value={person.email}>{person.display_name || person.email}</option>)}</select></label></div>
               {action.taskId ? <button className="button-secondary" type="button" onClick={() => openTask(action.taskId!)}>Open linked task</button> : canManage && draft.id ? <button className="button-secondary" type="button" disabled={Boolean(convertingAction) || action.title.trim().length < 2} onClick={() => void convertAction(action)}>{convertingAction === action.id ? "Converting…" : "Convert to task"}</button> : null}
               {!readOnly && !action.taskId ? <button className={styles.removeAction} type="button" aria-label={`Remove action item ${action.title || "new item"}`} onClick={() => setDraft({ ...draft, action_items: draft.action_items.filter((item) => item.id !== action.id) })}>Remove</button> : null}
             </div>)}</div> : <p className={styles.helperText}>No action items yet.</p>}

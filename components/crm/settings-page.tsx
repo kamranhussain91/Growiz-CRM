@@ -15,6 +15,7 @@ async function fetcher<T>(url: string): Promise<T> {
   if (!response.ok) throw new Error(await responseError(response, 'Unable to load settings.'))
   return response.json()
 }
+const TIMEZONES = ['Asia/Karachi', 'Asia/Dubai', 'Europe/London', 'America/New_York', 'Australia/Sydney', 'UTC']
 const formatDate = (value: string | number | null) => value ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'
 const size = (value: number | null) => value == null ? '—' : value < 1024 ? `${value} B` : value < 1048576 ? `${(value / 1024).toFixed(1)} KB` : `${(value / 1048576).toFixed(1)} MB`
 
@@ -37,7 +38,7 @@ function BasicSettings({ initial, reload }: { initial: Settings; reload: () => P
     <form className="settings-form" onSubmit={(event) => void save(event)}>
       <label>Agency name<input value={values.name} maxLength={180} required onChange={(event) => setValues({ ...values, name: event.target.value })} /></label>
       <label>Support / contact email<input type="email" maxLength={254} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
-      <label>Timezone<input value={values.timezone} maxLength={100} required placeholder="e.g. Asia/Karachi" onChange={(event) => setValues({ ...values, timezone: event.target.value })} /></label>
+      <label>Timezone<select value={values.timezone} required onChange={(event) => setValues({ ...values, timezone: event.target.value })}>{Array.from(new Set([values.timezone, ...TIMEZONES].filter(Boolean))).map((zone) => <option key={zone} value={zone}>{zone === 'Asia/Karachi' ? 'Asia/Karachi (Pakistan, UTC+5)' : zone}</option>)}</select></label>
       <label>Default currency<select value={values.currency} onChange={(event) => setValues({ ...values, currency: event.target.value })}>{['PKR','USD','GBP','AUD'].map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></label>
       <div className="settings-actions"><button className="button-primary" disabled={pending} type="submit">{pending ? 'Saving…' : 'Save'}</button>{notice ? <span role={notice.error ? 'alert' : 'status'}>{notice.text}</span> : null}</div>
     </form>
@@ -66,5 +67,5 @@ function BackupCard() {
 
 export function SettingsPage() {
   const { data, error, mutate } = useSWR<{ settings: Settings }>('/api?route=crm&scope=settings', fetcher)
-  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="dialog" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} /><BackupCard /></>}</div>
+  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="tab" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} /><BackupCard /></>}</div>
 }

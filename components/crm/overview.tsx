@@ -10,6 +10,7 @@ import { DueBadge, EmptyState, PageHeader, StatCard, StatusBadge } from "./desig
 import { MeetingCalendar } from "./meeting-calendar"
 import { daysFromToday, localDateKey, parseLocalDate } from "./productivity-data"
 import { cash, currencyLabel } from "./finance-utils"
+import { isAdminRole, isTeamRole, roleLabel } from "./roles"
 
 type OverviewProps = {
   state: CrmState
@@ -169,8 +170,9 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
   const tasks = records.filter((record) => record.kind === "task")
   const openTasks = tasks.filter((record) => !isComplete(record))
   const overdueTasks = tasks.filter(isOverdueTask)
-  const invoices = records.filter((record) => record.kind === "invoice" && !["draft", "void", "paid"].includes(invoiceStatus(record).toLowerCase()))
   const payments = records.filter((record) => record.kind === "payment")
+  // Paid status is derived from linked payments, so only invoices with a remaining balance count as unpaid.
+  const invoices = records.filter((record) => record.kind === "invoice" && !["draft", "void", "paid"].includes(invoiceStatus(record).toLowerCase()) && invoiceBalance(record, payments) > 0.005)
   const expenses = records.filter((record) => record.kind === "expense")
   const campaigns = records.filter((record) => record.kind === "campaign")
   const activeClients = records.filter((record) => record.kind === "client" && rowStatus(record).toLowerCase() === "active")
@@ -207,12 +209,15 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
   }, [campaigns])
   const taskDone = tasks.filter(isComplete).length
   const completionRate = tasks.length ? Math.round(taskDone / tasks.length * 100) : 0
-  const teamMembers = state.members.filter((member) => member.role === "team" && member.active !== false && member.active !== 0)
+  // Delivery roles always appear; admins appear when they have tasks assigned to them.
+  const teamMembers = state.members.filter((member) => member.active !== false && member.active !== 0 && (isTeamRole(member.role) || (isAdminRole(member.role) && tasks.some((task) => task.assignee === member.email))))
   const workload = teamMembers.map((member) => {
     const assigned = tasks.filter((task) => task.assignee === member.email)
     const overdue = assigned.filter(isOverdueTask).length
-    return { name: member.display_name || member.email, email: member.email, open: assigned.filter((task) => !isComplete(task)).length, overdue, total: assigned.length }
-  }).sort((left, right) => right.open - left.open)
+    const completed = assigned.filter(isComplete).length
+    const inReview = assigned.filter((task) => rowStatus(task).toLowerCase() === "in review").length
+    return { name: member.display_name || member.email, email: member.email, role: roleLabel(member.role), open: assigned.length - completed, completed, inReview, overdue, total: assigned.length, percent: assigned.length ? Math.round(completed / assigned.length * 100) : 0 }
+  }).sort((left, right) => right.total - left.total)
   const recentRecords = records.slice(0, 5)
 
   return (
@@ -236,7 +241,7 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
         <StatCard label="Open tasks" value={openTasks.length} detail="Still in progress" onClick={() => onNavigate("task")} />
         <StatCard label="Overdue tasks" value={overdueTasks.length} detail="Need immediate attention" tone={overdueTasks.length ? "danger" : "default"} onClick={() => onNavigate("task")} />
         <StatCard label="Live campaigns" value={liveCampaigns.length} detail="Currently active" onClick={() => onNavigate("campaign")} />
-        <StatCard label="Unpaid invoices" value={money(unpaidTotal)} detail={`${invoices.length} outstanding`} onClick={() => onNavigate("finance")} />
+        <StatCard label="Unpaid invoices" value={money(unpaidTotal)} detail={invoices.length ? `${invoices.length} outstanding` : "All invoices paid"} onClick={() => onNavigate("finance")} />
         <StatCard label="Overdue invoices" value={money(overdueInvoiceTotal)} detail={`${overdueInvoices.length} past due`} tone={overdueInvoices.length ? "danger" : "default"} onClick={() => onNavigate("finance")} />
         <StatCard label="Cash in" value={money(periodPayments.reduce((sum, record) => sum + Number(recordText(record, "amount") || 0), 0))} detail={`${periodPayments.length} payments in period`} onClick={() => onNavigate("finance")} />
         <StatCard label="Cash out" value={money(periodExpenses.reduce((sum, record) => sum + Number(recordText(record, "amount") || 0), 0))} detail={`${periodExpenses.length} expenses in period`} onClick={() => onNavigate("finance")} />
@@ -272,14 +277,18 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
             return <div className="platform-result" key={platform}><div><strong>{platform}</strong><span>{results.toLocaleString()}</span></div><div className="progress-track"><span style={{ width: `${Math.max(3, results / maxResults * 100)}%` }} /></div></div>
           })}</div> : <EmptyState title="No campaign results yet" description="Campaign performance will appear when there are recorded results." />}
         </Panel>
-        <Panel title="Team workload" detail="Open tasks across active team members" className="workload-panel">
+        <Panel title="Team progress" detail="Completed tasks out of all assigned tasks, per team member" className="workload-panel" action={<button type="button" className="inline-action" onClick={() => onNavigate("task")}>Open tasks</button>}>
           {workload.length ? <div className="workload-list">{workload.map((member) => (
             <div className="workload-row" key={member.email}>
               <span className="workload-avatar" aria-hidden="true">{member.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span>
-              <div className="workload-copy"><strong>{member.name}</strong><div className="progress-track"><span style={{ width: `${member.total ? Math.min(100, member.open / member.total * 100) : 0}%` }} /></div></div>
-              <span className="workload-count">{member.open} open{member.overdue ? <b className="text-danger"> · {member.overdue} overdue</b> : null}</span>
+              <div className="workload-copy">
+                <span className="workload-name"><strong>{member.name}</strong><small>{member.role}</small></span>
+                <div className="progress-track" role="progressbar" aria-label={`${member.name} task completion`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={member.percent}><span style={{ width: `${member.percent}%` }} /></div>
+                <span className="workload-breakdown">{member.completed}/{member.total} complete · {member.open} open{member.inReview ? ` · ${member.inReview} awaiting approval` : ""}{member.overdue ? <b className="text-danger"> · {member.overdue} overdue</b> : null}</span>
+              </div>
+              <span className="workload-percent">{member.percent}%</span>
             </div>
-          ))}</div> : <EmptyState title="No team workload yet" description="Team assignments will appear here." />}
+          ))}</div> : <EmptyState title="No team members yet" description="Add team members, designers or video editors in People & access." />}
         </Panel>
         <Panel title="Recent records" detail="Latest workspace updates" action={<button type="button" className="inline-action" onClick={() => onNavigate("overview")}>View all</button>}>
           {recentRecords.length ? <div className="overview-record-list">{recentRecords.map((record) => <RecordLine key={record.id} record={record} onOpen={onOpenRecord} />)}</div> : <EmptyState title="No activity yet" description="New workspace records will appear here." />}
@@ -448,6 +457,6 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings 
 
 export function Overview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }: OverviewProps) {
   if (state.user.role === "client") return <ClientOverview state={state} onNavigate={onNavigate} onOpenRecord={onOpenRecord} onOpenClientMeetings={onOpenClientMeetings} />
-  if (state.user.role === "team") return <TeamOverview state={state} onNavigate={onNavigate} onOpenRecord={onOpenRecord} onOpenClientMeetings={onOpenClientMeetings} />
+  if (isTeamRole(state.user.role)) return <TeamOverview state={state} onNavigate={onNavigate} onOpenRecord={onOpenRecord} onOpenClientMeetings={onOpenClientMeetings} />
   return <OwnerOverview state={state} onNavigate={onNavigate} onOpenRecord={onOpenRecord} onOpenClientMeetings={onOpenClientMeetings} />
 }

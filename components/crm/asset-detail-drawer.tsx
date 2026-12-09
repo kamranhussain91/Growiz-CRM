@@ -7,6 +7,7 @@ import { crmAction, refreshCrm } from "./client-api"
 import { uploadGrowizFile } from "./file-upload"
 import { CrmRecord, CrmState, recordText } from "./types"
 import { EmptyState, StatusBadge } from "./design-system"
+import { isTeamRole } from "./roles"
 
 type AssetFile = { id: string; name: string; type: string; size: number; version?: number; uploadedAt?: number; uploader?: string; visibility?: string; purpose?: "comment" | "version" }
 type AssetComment = { id: string; text: string; author: string; role: string; created: number; pinned?: boolean; notifyTeam?: boolean; attachmentId?: string; attachmentName?: string }
@@ -76,7 +77,7 @@ export function AssetDetailDrawer({ record, state, onClose, onEdit, mockPreview 
   const current = state.records.find((item) => item.id === record.id) || record
   const isClient = state.user.role === "client"
   const isAdmin = state.user.role === "owner" || state.user.role === "admin"
-  const canManage = isAdmin || state.user.role === "team"
+  const canManage = isAdmin || isTeamRole(state.user.role)
   const client = state.records.find((item) => item.id === current.client && item.kind === "client")
   const campaign = state.records.find((item) => item.id === recordText(current, "campaign") && item.kind === "campaign")
   const linkedTask = state.records.find((item) => item.id === recordText(current, "task") && item.kind === "task")

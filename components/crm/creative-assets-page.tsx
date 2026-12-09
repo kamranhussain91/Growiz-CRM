@@ -9,6 +9,7 @@ import { crmAction, refreshCrm, type CrmActionResult } from "./client-api"
 import { AssetDetailDrawer, assetFileHref, assetFiles, validateAssetFile, uploadAssetFile } from "./asset-detail-drawer"
 import { CrmRecord, CrmState, recordText } from "./types"
 import { EmptyState, PageHeader, StatusBadge } from "./design-system"
+import { isTeamRole } from "./roles"
 
 type CreativeAssetsPageProps = {
   state: CrmState
@@ -140,7 +141,7 @@ function getLocalPreview(recordId: string, previews: Record<string, LocalPreview
 export function CreativeAssetsPage({ state, onEdit, clientFilterId = "" }: CreativeAssetsPageProps) {
   const isClient = state.user.role === "client"
   const isAdmin = state.user.role === "owner" || state.user.role === "admin"
-  const isTeam = state.user.role === "team"
+  const isTeam = isTeamRole(state.user.role)
   const canUpload = isAdmin || isTeam
   const canManage = isAdmin || isTeam
   const [query, setQuery] = useState("")

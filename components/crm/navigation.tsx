@@ -28,6 +28,7 @@ import type { NotificationItem } from "./productivity-data"
 import { NotificationPanel } from "./notifications"
 import { showToast } from "./feedback"
 import styles from "./productivity.module.css"
+import { isTeamRole, ROLE_LABELS } from "./roles"
 
 const sections = [
   {
@@ -54,7 +55,7 @@ const sections = [
 ]
 
 export function roleLabel(role: CrmRole) {
-  return ({ owner: "Owner", admin: "Admin", team: "Team member", client: "Client", finance: "Finance" } as Record<string, string>)[role] || "Workspace member"
+  return ROLE_LABELS[String(role)] || "Workspace member"
 }
 
 export function displayName(user: CrmUser) {
@@ -71,8 +72,8 @@ export function initials(name: string) {
 function canSeeItem(id: string, role: CrmRole) {
   if (id === "overview") return true
   if (id === "finance" || id === "member" || id === "lead" || id === "settings") return role === "owner" || role === "admin"
-  if (id === "client") return role === "owner" || role === "admin" || role === "team" || role === "client"
-  return role === "owner" || role === "admin" || role === "team" || role === "client"
+  if (id === "client") return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"
+  return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"
 }
 
 type SidebarProps = {

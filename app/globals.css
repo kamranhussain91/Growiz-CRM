@@ -1740,7 +1740,7 @@ button.stat-card:hover { transform: translateY(-1px); border-color: color-mix(in
 .task-status-stepper > button:disabled { cursor: not-allowed; opacity: .5; }
 .task-status-stepper > button span { display: grid; width: 17px; height: 17px; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--primary) 14%, transparent); font-size: 8px; }
 .task-status-stepper .task-reopen { margin-left: auto; min-height: 30px; white-space: nowrap; }
-.task-drawer-content { display: grid; grid-template-columns: minmax(250px, .78fr) minmax(360px, 1.22fr); gap: 0; flex: 1; min-height: 0; }
+.task-drawer-content { display: grid; grid-template-columns: minmax(250px, .78fr) minmax(360px, 1.22fr); gap: 0; flex: 1 0 auto; min-height: 0; }
 .task-details-panel, .task-conversation-panel { min-width: 0; padding: 20px 22px; }
 .task-details-panel { border-right: 1px solid var(--border); }
 .task-conversation-panel { display: flex; min-height: 0; flex-direction: column; }
@@ -2304,3 +2304,30 @@ html:has(.login-page) { background: #F7F6FB; }
 .invoice-paper-footer { justify-content: center; text-align: center; }
 .asset-folder-wrap .asset-folder-card { padding-right: 44px; }
 .invoice-status-select { max-width: none; }
+
+/* Team progress (owner/admin overview) */
+.workload-name { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.workload-name small { color: var(--muted-foreground); font-size: 10px; white-space: nowrap; }
+.workload-breakdown { color: var(--muted-foreground); font-size: 10px; }
+.workload-percent { min-width: 36px; font-size: 12px; font-weight: 600; text-align: right; }
+.task-unassigned-hint { display: block; margin-top: 4px; color: var(--muted-foreground); font-size: 10px; font-weight: 400; }
+
+/* Task creation attachments and task file list */
+.task-create-files { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 8px; margin: 0; border: 1px dashed var(--border); border-radius: 10px; padding: 12px; }
+.task-create-files legend { padding: 0 4px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; }
+.task-create-files > small { color: var(--muted-foreground); font-size: 10px; }
+.task-create-visibility { display: flex; width: 100%; flex-direction: column; gap: 5px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; }
+.task-create-visibility select { min-height: 36px; border: 1px solid var(--input); border-radius: 8px; background: var(--background); padding: 0 10px; color: var(--foreground); }
+.task-create-file-list, .task-file-list { display: flex; width: 100%; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.task-create-file-list li, .task-file-list li { display: flex; min-width: 0; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); padding: 7px 9px; }
+.task-create-file-list li > svg, .task-file-list li > svg { width: 15px; height: 15px; flex: 0 0 auto; color: var(--primary); }
+.task-create-file-list li > span, .task-file-list li > a { display: flex; min-width: 0; flex: 1; flex-direction: column; color: inherit; text-decoration: none; }
+.task-create-file-list strong, .task-file-list strong { overflow: hidden; font-size: 11px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.task-create-file-list small, .task-file-list small { color: var(--muted-foreground); font-size: 10px; }
+.task-create-file-list .icon-button { width: 26px; height: 26px; }
+.task-files { margin-top: 14px; }
+.task-files-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.task-files-heading span { color: var(--muted-foreground); font-size: 11px; font-weight: 600; }
+.task-files-actions { display: flex; align-items: center; gap: 6px; }
+.task-files-actions select { min-height: 32px; border: 1px solid var(--input); border-radius: 8px; background: var(--background); padding: 0 8px; color: var(--foreground); font-size: 10px; }
+.task-file-tag { flex: 0 0 auto; border-radius: 999px; background: var(--muted); padding: 2px 7px; color: var(--muted-foreground); font-size: 9px; font-weight: 600; }

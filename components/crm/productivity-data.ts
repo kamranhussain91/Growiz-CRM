@@ -1,4 +1,5 @@
 import type { CrmNotificationMessage, CrmRecord, CrmState } from "./types"
+import { isTeamRole } from "./roles"
 
 export const notificationPreferenceLabels = [
   ["newMessages", "New messages", "When a teammate or client replies to a task conversation."],
@@ -113,7 +114,7 @@ export function buildNotifications(state: CrmState): NotificationItem[] {
     if (record.kind === "task" && !isComplete(record)) {
       const due = dueDate(record)
       const offset = due ? dayDifference(due) : null
-      if (preferences.taskAssigned !== false && state.user.role === "team" && record.assignee === state.user.email) {
+      if (preferences.taskAssigned !== false && isTeamRole(state.user.role) && record.assignee === state.user.email) {
         const id = `task-assigned:${record.id}:${record.assignee}`
         push(id, record, "Task assigned", `${clientName} · ${record.name}`, changedAt)
       }
