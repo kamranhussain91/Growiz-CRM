@@ -2457,14 +2457,19 @@ html:has(.login-page) { background: #F7F6FB; }
 .finance-record-form .finance-form-grid .finance-recurring-field { align-self: end; min-height: 38px; justify-content: flex-start; }
 .finance-record-form .finance-form-grid .finance-recurring-field input { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; }
 
-/* Tasks bulk bar: each control pair gets its own colour */
-.task-bulk-bar .bulk-select { --bulk-tone: #7c3aed; }
-.task-bulk-bar .bulk-status { --bulk-tone: #2563eb; }
-.task-bulk-bar .bulk-date { --bulk-tone: #d97706; }
-.task-bulk-bar .bulk-owner { --bulk-tone: #059669; }
-.task-bulk-bar .bulk-priority { --bulk-tone: #e11d48; }
-.task-bulk-bar label.bulk-tone select, .task-bulk-bar label.bulk-tone input, .task-bulk-bar .button-secondary.bulk-tone { border-color: color-mix(in srgb, var(--bulk-tone) 38%, var(--border)); background: color-mix(in srgb, var(--bulk-tone) 11%, var(--card)); color: color-mix(in srgb, var(--bulk-tone) 72%, var(--foreground)); }
-.task-bulk-bar .button-secondary.bulk-tone { font-weight: 650; }
-.task-bulk-bar .button-secondary.bulk-tone:not(:disabled):hover { background: color-mix(in srgb, var(--bulk-tone) 19%, var(--card)); border-color: color-mix(in srgb, var(--bulk-tone) 55%, var(--border)); }
-.task-bulk-bar .button-secondary.bulk-tone:disabled { opacity: .62; }
-.task-bulk-bar label.bulk-tone select:focus-visible, .task-bulk-bar label.bulk-tone input:focus-visible, .task-bulk-bar .button-secondary.bulk-tone:focus-visible { outline: 2px solid color-mix(in srgb, var(--bulk-tone) 55%, transparent); outline-offset: 1px; }
+/* Tasks bulk bar: clean brand styling */
+.task-bulk-bar { background: color-mix(in srgb, var(--primary) 5%, var(--card)); }
+.task-bulk-bar select, .task-bulk-bar input { background: var(--card); transition: border-color .15s ease, box-shadow .15s ease; }
+.task-bulk-bar select:focus-visible, .task-bulk-bar input:focus-visible { border-color: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); outline: none; }
+.task-bulk-bar .button-secondary.bulk-apply { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
+.task-bulk-bar .button-secondary.bulk-apply:not(:disabled):hover { background: color-mix(in srgb, var(--primary) 88%, #000); }
+.task-bulk-bar .button-secondary.bulk-apply:disabled { border-color: color-mix(in srgb, var(--primary) 22%, var(--border)); background: color-mix(in srgb, var(--primary) 8%, var(--card)); color: color-mix(in srgb, var(--primary) 55%, var(--muted-foreground)); opacity: 1; }
+
+/* Task priority badges: one colour per level */
+.status-badge.priority-badge { --priority-tone: #64748b; display: inline-flex; align-items: center; gap: 6px; border: 1px solid color-mix(in srgb, var(--priority-tone) 28%, transparent); background: color-mix(in srgb, var(--priority-tone) 11%, var(--card)); color: color-mix(in srgb, var(--priority-tone) 82%, var(--foreground)); font-weight: 600; }
+.status-badge.priority-badge::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--priority-tone); }
+.status-badge.priority-normal { --priority-tone: #64748b; }
+.status-badge.priority-low { --priority-tone: #0891b2; }
+.status-badge.priority-medium { --priority-tone: #6340d3; }
+.status-badge.priority-high { --priority-tone: #ea580c; }
+.status-badge.priority-urgent { --priority-tone: #dc2626; }
