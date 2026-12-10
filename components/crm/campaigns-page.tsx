@@ -11,6 +11,7 @@ import { CrmRecord, CrmState, recordText } from "./types"
 import { EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
 import { canManageCampaigns } from "./roles"
 import { deleteCrmRecord } from "./delete-record"
+import { CampaignMetaPanel, syncedLabel } from "./meta-ads"
 
 type CampaignSnapshot = { week: string; impressions: number; clicks: number; results: number; spend?: number }
 type CampaignFile = { id: string; name: string; type: string; uploadedAt?: number; version?: number; purpose?: string }
@@ -31,8 +32,8 @@ function amount(value: unknown) {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
-function money(value: number) {
-  return `PKR ${Math.round(value).toLocaleString()}`
+function money(value: number, currency = "PKR") {
+  return `${currency || "PKR"} ${Math.round(value).toLocaleString()}`
 }
 
 function percent(value: number) {
@@ -105,14 +106,14 @@ function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cpl
       <div className="campaign-work-preview">{creative ? <CampaignCreativePreview record={creative} /> : <div className="campaign-creative-placeholder"><ImageIcon aria-hidden="true" /><span>No linked creative</span></div>}</div>
       <button className="campaign-work-body" type="button" onClick={onOpen} aria-label={`Open campaign ${campaign.name}`}>
         <div className="campaign-work-title-row"><div><span className="campaign-platform-badge">{recordText(campaign, "platform") || "Platform not set"}</span><h2>{campaign.name}</h2></div><StatusBadge status={recordText(campaign, "status")} /></div>
-        <p className="campaign-client-name">{clientName}</p>
+        <p className="campaign-client-name">{clientName}{campaign.data.metaCampaignId || campaign.data.metaSyncedAt ? <span className={`meta-sync-chip ${campaign.data.metaError ? "is-error" : ""}`} title={campaign.data.metaError ? String(campaign.data.metaError) : syncedLabel(campaign.data.metaSyncedAt)}>{campaign.data.metaError ? "Meta sync issue" : `Meta · ${syncedLabel(campaign.data.metaSyncedAt).replace(/^Synced /, "")}`}</span> : null}</p>
         {!clientView ? <div className="campaign-spend-row"><span>Spend vs budget</span><strong>{money(spend)} <span>/ {budget ? money(budget) : "Not set"}</span></strong></div> : null}
         {!clientView && budget > 0 ? <div className="campaign-progress-track" role="progressbar" aria-label={`${campaign.name} budget used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio)}><span style={{ width: `${ratio}%` }} /></div> : null}
         <div className={`campaign-card-metric-grid ${clientView ? "campaign-card-metric-grid-client" : ""}`}>
           <div><span>Impressions</span><strong>{impressions.toLocaleString()}</strong></div>
           <div><span>Clicks</span><strong>{clicks.toLocaleString()}</strong></div>
           <div><span>CTR</span><strong>{percent(ctr)}</strong></div>
-          <div><span>Results</span><strong>{results.toLocaleString()}</strong></div>
+          <div><span>{String(campaign.data.resultType || "Results")}</span><strong>{results.toLocaleString()}</strong></div>
         </div>
         {!clientView && results > 0 && spend > 0 ? <div className={`campaign-cpl ${cplTarget ? (spend / results <= cplTarget ? "is-on-target" : "is-off-target") : ""}`}><span>Cost per lead</span><strong>{money(Math.round(spend / results))}</strong>{cplTarget ? <small>{spend / results <= cplTarget ? "On target" : "Above target"} · target {money(cplTarget)}</small> : <small>Set a target in the client profile</small>}</div> : null}
         <span className="campaign-card-open">View details <ArrowUpRight aria-hidden="true" /></span>
@@ -150,6 +151,9 @@ function CampaignDrawer({ campaign, state, onClose, onEdit }: {
   const results = amount(current.data.results)
   const spend = amount(current.data.spend)
   const budget = amount(current.data.budget)
+  const reach = amount(current.data.reach)
+  const spendCurrency = String(current.data.spendCurrency || "PKR")
+  const resultLabel = String(current.data.resultType || "Results")
   const labelByMetric: Record<MetricKey, string> = { impressions: "Impressions", clicks: "Clicks", results: "Results", spend: "Spend" }
   const chartData = snapshots.map((snapshot) => ({ week: snapshot.week, value: amount(snapshot[metric]) }))
   const selectedMetricConfig = { value: { label: labelByMetric[metric], color: "var(--chart-1)" } } satisfies ChartConfig
@@ -212,8 +216,9 @@ function CampaignDrawer({ campaign, state, onClose, onEdit }: {
         <div className="entity-drawer-content campaign-drawer-content" role="tabpanel">
           {tab === "Overview" ? <>
             {clientView ? <div className="campaign-client-results-grid">
-              <div><span>Impressions</span><strong>{impressions.toLocaleString()}</strong></div><div><span>Clicks</span><strong>{clicks.toLocaleString()}</strong></div><div><span>Results</span><strong>{results.toLocaleString()}</strong></div><div><span>CTR</span><strong>{percent(impressions ? clicks / impressions * 100 : 0)}</strong></div>
+              {reach ? <div><span>People reached</span><strong>{reach.toLocaleString()}</strong></div> : null}<div><span>Impressions</span><strong>{impressions.toLocaleString()}</strong></div><div><span>Link clicks</span><strong>{clicks.toLocaleString()}</strong></div><div><span>{resultLabel}</span><strong>{results.toLocaleString()}</strong></div><div><span>CTR</span><strong>{percent(impressions ? clicks / impressions * 100 : 0)}</strong></div>
             </div> : null}
+            {clientView && current.data.metaSyncedAt ? <p className="meta-client-synced">Live from Meta Ads · {syncedLabel(current.data.metaSyncedAt).replace(/^Synced /, "updated ")}</p> : null}
             {!clientView || sharedClientView ? <dl className="campaign-detail-fields">
               {!clientView ? <div><dt>Client</dt><dd>{client?.name || current.clientName || "—"}</dd></div> : null}
               <div><dt>Platform</dt><dd>{recordText(current, "platform") || "—"}</dd></div>
@@ -224,10 +229,12 @@ function CampaignDrawer({ campaign, state, onClose, onEdit }: {
               </> : null}
               {!clientView || sharedClientView ? <>
                 <div><dt>Budget</dt><dd>{budget ? `${money(budget)}${recordText(current, "budgetType") ? ` · ${recordText(current, "budgetType")}` : ""}` : "Not set"}</dd></div>
-                <div><dt>Spend</dt><dd>{money(spend)}</dd></div>
-                <div><dt>Cost per result</dt><dd>{results ? money(spend / results) : "—"}</dd></div>
+                <div><dt>Spend</dt><dd>{money(spend, spendCurrency)}</dd></div>
+                {reach && !clientView ? <div><dt>Reach</dt><dd>{reach.toLocaleString()}</dd></div> : null}
+                <div><dt>Cost per {resultLabel === "Results" ? "result" : resultLabel.toLowerCase().replace(/s$/, "")}</dt><dd>{results ? money(spend / results, spendCurrency) : "—"}</dd></div>
               </> : null}
             </dl> : null}
+            <CampaignMetaPanel campaign={current} state={state} canEdit={canEdit} />
             {admin ? <div className="campaign-client-sharing-setting"><div><strong>Share campaign details</strong><span>Let this client see budget, spend, and notes.</span></div><button type="button" className={`asset-switch ${share ? "is-on" : ""}`} role="switch" aria-checked={share} aria-label="Share budget and notes with client" disabled={busy} onClick={() => void toggleSharing()}>{share ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}{share ? "Shared" : "Private"}</button></div> : null}
             {clientView && sharedClientView && recordText(current, "notes") ? <section className="campaign-note-card"><h3>Shared campaign notes</h3><p>{recordText(current, "notes")}</p></section> : null}
           </> : null}

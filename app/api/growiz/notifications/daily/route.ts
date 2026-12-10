@@ -2,9 +2,11 @@ import { authorizedCronRequest } from "@/lib/growiz/cron-auth.mjs"
 import { getRuntimeDatabase } from "@/lib/growiz/runtime"
 import { sendDueTaskNotifications } from "@/lib/growiz/email-notifications.mjs"
 import { runDailyAutomations } from "@/lib/growiz/automations.mjs"
+import { syncAllMetaCampaigns } from "@/lib/growiz/meta-sync.mjs"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+export const maxDuration = 120
 
 export async function GET(request: Request) {
   if (!authorizedCronRequest(request, process.env.CRON_SECRET)) return Response.json({ error: "Unauthorized." }, { status: 401, headers: { "Cache-Control": "no-store" } })
@@ -20,7 +22,9 @@ export async function GET(request: Request) {
     // Recurring invoices, overdue invoice reminders, recurring expense and meeting reminders.
     const automations = await runDailyAutomations(db, env)
     const tasks = await sendDueTaskNotifications(db, env, new Date(), undefined, automations.today)
-    return Response.json({ ok: true, ...tasks, automations }, { headers: { "Cache-Control": "no-store" } })
+    // Meta Ads: refresh results for every linked campaign. A Meta outage must not fail the other jobs.
+    const meta = await syncAllMetaCampaigns(db, { META_ACCESS_TOKEN: process.env.META_ACCESS_TOKEN }).catch((error) => { console.error("[Growiz CRM] Meta sync failed.", error); return { error: "meta-sync-failed" } })
+    return Response.json({ ok: true, ...tasks, automations, meta }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {
     console.error("[Growiz CRM] Daily notification job failed.", error)
     return Response.json({ error: "The daily notification job failed." }, { status: 500, headers: { "Cache-Control": "no-store" } })
