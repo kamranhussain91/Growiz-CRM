@@ -2456,3 +2456,15 @@ html:has(.login-page) { background: #F7F6FB; }
 @media (prefers-reduced-motion: reduce) { .finance-modal-layer, .finance-modal { animation: none !important; } }
 .finance-record-form .finance-form-grid .finance-recurring-field { align-self: end; min-height: 38px; justify-content: flex-start; }
 .finance-record-form .finance-form-grid .finance-recurring-field input { flex: none; width: 16px; height: 16px; margin: 0; padding: 0; }
+
+/* Tasks bulk bar: each control pair gets its own colour */
+.task-bulk-bar .bulk-select { --bulk-tone: #7c3aed; }
+.task-bulk-bar .bulk-status { --bulk-tone: #2563eb; }
+.task-bulk-bar .bulk-date { --bulk-tone: #d97706; }
+.task-bulk-bar .bulk-owner { --bulk-tone: #059669; }
+.task-bulk-bar .bulk-priority { --bulk-tone: #e11d48; }
+.task-bulk-bar label.bulk-tone select, .task-bulk-bar label.bulk-tone input, .task-bulk-bar .button-secondary.bulk-tone { border-color: color-mix(in srgb, var(--bulk-tone) 38%, var(--border)); background: color-mix(in srgb, var(--bulk-tone) 11%, var(--card)); color: color-mix(in srgb, var(--bulk-tone) 72%, var(--foreground)); }
+.task-bulk-bar .button-secondary.bulk-tone { font-weight: 650; }
+.task-bulk-bar .button-secondary.bulk-tone:not(:disabled):hover { background: color-mix(in srgb, var(--bulk-tone) 19%, var(--card)); border-color: color-mix(in srgb, var(--bulk-tone) 55%, var(--border)); }
+.task-bulk-bar .button-secondary.bulk-tone:disabled { opacity: .62; }
+.task-bulk-bar label.bulk-tone select:focus-visible, .task-bulk-bar label.bulk-tone input:focus-visible, .task-bulk-bar .button-secondary.bulk-tone:focus-visible { outline: 2px solid color-mix(in srgb, var(--bulk-tone) 55%, transparent); outline-offset: 1px; }
