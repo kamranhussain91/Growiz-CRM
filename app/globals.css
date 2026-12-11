@@ -2663,3 +2663,63 @@ html:has(.login-page) { background: #F7F6FB; }
 .ads-manager-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ads-manager-kpis:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 760px) { .ads-manager-kpis, .ads-manager-kpis:has(> :nth-child(5):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Shared date range control */
+.date-range-control { display: inline-flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.date-range-control label { display: grid; gap: 4px; color: var(--muted-foreground); font-size: 11.5px; font-weight: 600; }
+.date-range-control select, .date-range-control input { min-height: 36px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); padding: 0 10px; color: var(--foreground); font-size: 13px; font-weight: 550; }
+.date-range-control.is-compact select, .date-range-control.is-compact input { min-height: 32px; font-size: 12.5px; }
+.campaign-filter-row .date-range-control label > span { display: none; }
+.campaign-live-status { align-self: center; color: var(--muted-foreground); font-size: 12px; }
+.campaign-live-status.is-error { max-width: 260px; overflow: hidden; color: #dc2626; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Metric tiles (campaign cards + drawer) */
+.metric-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.metric-tile { display: grid; align-content: start; gap: 2px; min-width: 0; border: 1px solid color-mix(in srgb, var(--border) 80%, transparent); border-radius: 10px; background: color-mix(in srgb, var(--muted) 55%, var(--card)); padding: 8px 9px; }
+.metric-tile > span { overflow: hidden; color: var(--muted-foreground); font-size: 10.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.metric-tile strong { overflow: hidden; color: var(--foreground); font-size: 14px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.metric-tile small { color: var(--muted-foreground); font-size: 10px; }
+.metric-tile.is-primary { border-color: color-mix(in srgb, var(--primary) 30%, transparent); background: color-mix(in srgb, var(--primary) 8%, var(--card)); }
+.metric-tile.is-primary strong { color: var(--accent-foreground); }
+.metric-tile.is-good { border-color: color-mix(in srgb, #16a34a 30%, transparent); background: color-mix(in srgb, #16a34a 8%, var(--card)); }
+.metric-tile.is-good strong { color: #15803d; }
+.metric-tile.is-bad { border-color: color-mix(in srgb, #dc2626 28%, transparent); background: color-mix(in srgb, #dc2626 7%, var(--card)); }
+.metric-tile.is-bad strong { color: #dc2626; }
+.metric-tiles.is-drawer { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.metric-tiles.is-drawer .metric-tile { padding: 11px 12px; border-radius: 12px; }
+.metric-tiles.is-drawer .metric-tile > span { font-size: 11.5px; }
+.metric-tiles.is-drawer .metric-tile strong { font-size: 17px; }
+.campaign-card-range { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 6px; color: var(--muted-foreground); font-size: 11px; font-weight: 600; }
+.campaign-card-range em { color: #b45309; font-style: normal; }
+.campaign-work-grid.is-list .metric-tiles { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+
+/* Drawer: live results + ad set / ad breakdown */
+.campaign-live-section { display: grid; gap: 12px; margin-bottom: 16px; }
+.campaign-live-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.campaign-live-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+.campaign-live-head p { margin: 2px 0 0; color: var(--muted-foreground); font-size: 12px; }
+.campaign-breakdown { display: grid; gap: 10px; }
+.campaign-breakdown-chart { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px 4px; }
+.campaign-breakdown-canvas { width: 100%; height: 140px; aspect-ratio: auto; }
+.campaign-breakdown-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.campaign-breakdown-head h3 { margin: 0; font-size: 13.5px; font-weight: 650; }
+.campaign-breakdown-head > span { color: var(--muted-foreground); font-size: 11.5px; }
+.campaign-breakdown-tabs { display: inline-flex; gap: 2px; border-radius: 9px; background: var(--muted); padding: 3px; }
+.campaign-breakdown-tabs button { border: 0; border-radius: 7px; background: transparent; padding: 5px 12px; color: var(--muted-foreground); font-size: 12.5px; font-weight: 650; cursor: pointer; }
+.campaign-breakdown-tabs button.is-active { background: var(--card); color: var(--foreground); box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
+.campaign-breakdown-list { display: grid; gap: 8px; }
+.campaign-breakdown-item { display: grid; gap: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 11px 12px; }
+.campaign-breakdown-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.campaign-breakdown-name img, .campaign-breakdown-thumb { width: 40px; height: 40px; flex: none; border-radius: 8px; background: var(--muted); object-fit: cover; }
+.campaign-breakdown-name > div { display: grid; gap: 2px; min-width: 0; }
+.campaign-breakdown-name strong { overflow: hidden; font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+.campaign-breakdown-name .ads-status { font-size: 11.5px; }
+.campaign-breakdown-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; margin: 0; }
+.campaign-breakdown-metrics > div { border-radius: 8px; background: color-mix(in srgb, var(--muted) 55%, var(--card)); padding: 6px 8px; }
+.campaign-breakdown-metrics dt { overflow: hidden; color: var(--muted-foreground); font-size: 10.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.campaign-breakdown-metrics dd { margin: 1px 0 0; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) {
+  .metric-tiles.is-drawer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .campaign-work-grid.is-list .metric-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.metric-tiles.is-card .metric-tile strong { font-size: 13px; } .metric-tiles.is-card .metric-tile { padding: 7px 8px; }

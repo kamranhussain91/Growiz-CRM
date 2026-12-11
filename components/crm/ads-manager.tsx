@@ -8,10 +8,10 @@ import { crmAction } from "./client-api"
 import type { CrmRecord, CrmState } from "./types"
 import { canManageCampaigns } from "./roles"
 
-type Level = "campaign" | "adset" | "ad"
-type Metrics = Partial<Record<MetricKey, number>> & { resultType?: string }
-type ReportRow = Metrics & { id: string; name: string; status: string; objective: string; campaignId: string; adsetId: string; thumbnail?: string; budgetType?: string }
-type Report = {
+export type Level = "campaign" | "adset" | "ad"
+export type Metrics = Partial<Record<MetricKey, number>> & { resultType?: string }
+export type ReportRow = Metrics & { id: string; name: string; status: string; objective: string; campaignId: string; adsetId: string; thumbnail?: string; budgetType?: string }
+export type Report = {
   account: { id: string; name: string; currency: string; timezone: string }
   client: { id: string; name: string }
   rows: ReportRow[]
@@ -23,10 +23,10 @@ type Report = {
   cached?: boolean
 }
 
-type MetricKey = "budget" | "results" | "costPerResult" | "spend" | "impressions" | "reach" | "frequency" | "cpm" | "linkClicks" | "cpc" | "ctr" | "clicks" | "ctrAll" | "leads" | "costPerLead" | "messages" | "costPerMessage" | "purchases" | "costPerPurchase" | "landingPageViews" | "videoViews" | "postEngagement"
-type Column = { key: MetricKey; label: string; kind: "money" | "number" | "percent" | "decimal"; money?: boolean; hint?: string }
+export type MetricKey = "budget" | "results" | "costPerResult" | "spend" | "impressions" | "reach" | "frequency" | "cpm" | "linkClicks" | "cpc" | "ctr" | "clicks" | "ctrAll" | "leads" | "costPerLead" | "messages" | "costPerMessage" | "purchases" | "costPerPurchase" | "landingPageViews" | "videoViews" | "postEngagement"
+export type Column = { key: MetricKey; label: string; kind: "money" | "number" | "percent" | "decimal"; money?: boolean; hint?: string }
 
-const COLUMNS: Column[] = [
+export const COLUMNS: Column[] = [
   { key: "budget", label: "Budget", kind: "money", money: true },
   { key: "results", label: "Results", kind: "number", hint: "Leads, then messaging conversations, then purchases" },
   { key: "costPerResult", label: "Cost per result", kind: "money", money: true },
@@ -60,7 +60,7 @@ const PRESETS: Record<string, { label: string; columns: MetricKey[] }> = {
   sales: { label: "Sales", columns: ["spend", "purchases", "costPerPurchase", "linkClicks", "ctr", "cpc", "landingPageViews"] },
 }
 
-const DATE_OPTIONS = [
+export const DATE_OPTIONS = [
   { value: "today", label: "Today" },
   { value: "yesterday", label: "Yesterday" },
   { value: "last_7d", label: "Last 7 days" },
@@ -83,9 +83,9 @@ function writePrefs(value: Record<string, unknown>) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...readPrefs(), ...value })) } catch { /* private mode */ }
 }
 
-const isoDay = (offset = 0) => { const day = new Date(); day.setDate(day.getDate() + offset); return day.toLocaleDateString("en-CA") }
+export const isoDay = (offset = 0) => { const day = new Date(); day.setDate(day.getDate() + offset); return day.toLocaleDateString("en-CA") }
 
-function statusInfo(status: string) {
+export function statusInfo(status: string) {
   const value = status.toUpperCase()
   if (value === "ACTIVE") return { label: "Active", tone: "is-active" }
   if (value.includes("PAUSED")) return { label: value === "PAUSED" ? "Off" : value === "CAMPAIGN_PAUSED" ? "Campaign off" : "Ad set off", tone: "is-off" }
@@ -96,7 +96,7 @@ function statusInfo(status: string) {
   return { label: value ? value.toLowerCase().replace(/_/g, " ") : "—", tone: "is-off" }
 }
 
-function useFormat(currency: string) {
+export function useFormat(currency: string) {
   return useCallback((column: Column, value: number | undefined) => {
     const n = Number(value || 0)
     if (column.kind === "money") {
@@ -330,3 +330,167 @@ export function AdsManager({ state }: { state: CrmState }) {
   </section>
 }
 
+
+// ---------------------------------------------------------------------------
+// Shared date range for the CRM campaigns view and the campaign drawer.
+// ---------------------------------------------------------------------------
+export type DateRangeValue = { preset: string; since: string; until: string }
+export const DEFAULT_RANGE: DateRangeValue = { preset: "maximum", since: isoDay(-29), until: isoDay(0) }
+
+export function rangeParams(range: DateRangeValue) {
+  return range.preset === "custom" ? { since: range.since, until: range.until } : { preset: range.preset }
+}
+
+export function rangeLabel(range: DateRangeValue) {
+  if (range.preset === "custom") return `${range.since} → ${range.until}`
+  return DATE_OPTIONS.find((option) => option.value === range.preset)?.label || "Last 30 days"
+}
+
+/** Calendar dates covered by a range, for filtering campaigns that are not linked to Meta. Empty = no limit. */
+export function rangeDates(range: DateRangeValue): { from: string; to: string } {
+  const day = (offset: number) => isoDay(offset)
+  const today = new Date()
+  const first = (y: number, m: number) => new Date(y, m, 1).toLocaleDateString("en-CA")
+  const last = (y: number, m: number) => new Date(y, m + 1, 0).toLocaleDateString("en-CA")
+  switch (range.preset) {
+    case "custom": return { from: range.since, to: range.until }
+    case "today": return { from: day(0), to: day(0) }
+    case "yesterday": return { from: day(-1), to: day(-1) }
+    case "last_7d": return { from: day(-7), to: day(-1) }
+    case "last_14d": return { from: day(-14), to: day(-1) }
+    case "last_30d": return { from: day(-30), to: day(-1) }
+    case "last_90d": return { from: day(-90), to: day(-1) }
+    case "this_month": return { from: first(today.getFullYear(), today.getMonth()), to: day(0) }
+    case "last_month": return { from: first(today.getFullYear(), today.getMonth() - 1), to: last(today.getFullYear(), today.getMonth() - 1) }
+    default: return { from: "", to: "" }
+  }
+}
+
+export function DateRangeControl({ value, onChange, compact = false }: { value: DateRangeValue; onChange: (next: DateRangeValue) => void; compact?: boolean }) {
+  return <div className={`date-range-control ${compact ? "is-compact" : ""}`}>
+    <label><span className={compact ? "sr-only" : ""}>Date range</span><select aria-label="Date range" value={value.preset} onChange={(event) => onChange({ ...value, preset: event.target.value })}>{DATE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+    {value.preset === "custom" ? <>
+      <label><span className={compact ? "sr-only" : ""}>From</span><input type="date" aria-label="From date" value={value.since} max={value.until || undefined} onChange={(event) => onChange({ ...value, since: event.target.value })} /></label>
+      <label><span className={compact ? "sr-only" : ""}>To</span><input type="date" aria-label="To date" value={value.until} min={value.since || undefined} max={isoDay(0)} onChange={(event) => onChange({ ...value, until: event.target.value })} /></label>
+    </> : null}
+  </div>
+}
+
+/**
+ * Live Meta numbers for CRM campaigns that are linked to a Meta campaign, for the chosen range.
+ * One request per client ad account (cached on the server for 5 minutes).
+ */
+export function useLinkedCampaignMetrics(state: CrmState, campaigns: CrmRecord[], range: DateRangeValue) {
+  const [byMetaId, setByMetaId] = useState<Map<string, ReportRow>>(new Map())
+  const [moneyByClient, setMoneyByClient] = useState<Map<string, boolean>>(new Map())
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState("")
+  const clientIds = useMemo(() => {
+    const linkedClients = new Set(state.records.filter((record) => record.kind === "client" && record.data.metaAdAccountId).map((record) => record.id))
+    return [...new Set(campaigns.filter((campaign) => campaign.data.metaCampaignId && campaign.client && linkedClients.has(campaign.client)).map((campaign) => String(campaign.client)))].sort()
+  }, [campaigns, state.records])
+  const key = JSON.stringify([clientIds, rangeParams(range)])
+  useEffect(() => {
+    if (!clientIds.length) { setByMetaId(new Map()); return }
+    if (range.preset === "custom" && (!range.since || !range.until || range.since > range.until)) return
+    let live = true
+    setLoading(true); setError("")
+    Promise.allSettled(clientIds.map((client) => crmAction<Report & { ok?: boolean }>({ action: "metaReport", client, level: "campaign", ...rangeParams(range) }).then((report) => ({ client, report }))))
+      .then((results) => {
+        if (!live) return
+        const rows = new Map<string, ReportRow>(), money = new Map<string, boolean>()
+        const failures: string[] = []
+        for (const result of results) {
+          if (result.status === "fulfilled") { money.set(result.value.client, result.value.report.showMoney); for (const row of result.value.report.rows) rows.set(row.id, row) }
+          else failures.push(result.reason instanceof Error ? result.reason.message : "Meta results could not be loaded.")
+        }
+        setByMetaId(rows); setMoneyByClient(money)
+        if (failures.length) setError(failures[0])
+      })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return { byMetaId, moneyByClient, loading, error, linkedClientCount: clientIds.length }
+}
+
+/** Effective numbers for a CRM campaign: live Meta row for the range when linked, otherwise the saved totals. */
+export function campaignNumbers(campaign: CrmRecord, live: ReportRow | undefined): Metrics & { source: "meta" | "saved" } {
+  if (live) return { ...live, source: "meta" }
+  const n = (key: string) => Number(campaign.data[key] || 0) || 0
+  const spend = n("spend"), impressions = n("impressions"), clicks = n("clicks"), results = n("results"), reach = n("reach")
+  return {
+    source: "saved", spend, impressions, reach, linkClicks: clicks, results, resultType: String(campaign.data.resultType || ""),
+    ctr: impressions ? Math.round(clicks / impressions * 10000) / 100 : 0,
+    cpc: clicks ? Math.round(spend / clicks * 100) / 100 : 0,
+    cpm: impressions ? Math.round(spend / impressions * 100000) / 100 : 0,
+    frequency: reach ? Math.round(impressions / reach * 100) / 100 : 0,
+    costPerResult: results ? Math.round(spend / results * 100) / 100 : 0,
+    leads: n("leads"), messages: n("messages"), purchases: n("purchases"),
+  }
+}
+
+/** Ad set / ad breakdown inside an opened CRM campaign that is linked to Meta. */
+export function CampaignBreakdown({ campaign, range, showMoney }: { campaign: CrmRecord; range: DateRangeValue; showMoney: boolean }) {
+  const metaId = String(campaign.data.metaCampaignId || "")
+  const [level, setLevel] = useState<"adset" | "ad">("adset")
+  const [report, setReport] = useState<Report | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState("")
+  const format = useFormat(report?.account.currency || "PKR")
+  useEffect(() => {
+    if (!metaId || !campaign.client) return
+    if (range.preset === "custom" && (!range.since || !range.until || range.since > range.until)) return
+    let live = true
+    setLoading(true); setError("")
+    crmAction<Report & { ok?: boolean }>({ action: "metaReport", client: campaign.client, level, campaignIds: [metaId], ...rangeParams(range) })
+      .then((result) => { if (live) setReport(result) })
+      .catch((cause) => { if (live) setError(cause instanceof Error ? cause.message : "Meta results could not be loaded.") })
+      .finally(() => { if (live) setLoading(false) })
+    return () => { live = false }
+  }, [campaign.client, level, metaId, range])
+  const money = report ? report.showMoney : showMoney
+  const cols = (["results", "costPerResult", "spend", "impressions", "reach", "ctr", "cpc"] as MetricKey[]).map((key) => COLUMNS.find((column) => column.key === key)!).filter((column) => money || !column.money)
+  const rows = [...(report?.rows || [])].sort((a, b) => Number(b.spend || b.impressions || 0) - Number(a.spend || a.impressions || 0))
+  const chartConfig = { spend: { label: "Spend", color: "var(--primary)" }, results: { label: "Results", color: "#16a34a" } } satisfies ChartConfig
+  const chartData = (report?.daily || []).map((day) => ({ date: day.date.slice(5), spend: Number(day.spend || 0), results: Number(day.results || 0) }))
+
+  return <section className="campaign-breakdown">
+    {chartData.length > 1 ? <div className="campaign-breakdown-chart">
+      <div className="campaign-breakdown-head"><h3>Daily results</h3><span>{rangeLabel(range)}</span></div>
+      <ChartContainer config={chartConfig} className="campaign-breakdown-canvas">
+        <ComposedChart data={chartData} margin={{ left: 0, right: 0, top: 6, bottom: 0 }}>
+          <CartesianGrid vertical={false} strokeDasharray="3 3" />
+          <XAxis dataKey="date" tickLine={false} axisLine={false} minTickGap={16} />
+          {money ? <YAxis yAxisId="spend" hide /> : null}
+          <YAxis yAxisId="results" orientation="right" tickLine={false} axisLine={false} width={28} allowDecimals={false} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          {money ? <Bar yAxisId="spend" dataKey="spend" fill="var(--color-spend)" fillOpacity={0.2} radius={[3, 3, 0, 0]} /> : null}
+          <Line yAxisId="results" dataKey="results" stroke="var(--color-results)" strokeWidth={2} dot={false} type="monotone" />
+        </ComposedChart>
+      </ChartContainer>
+    </div> : null}
+    <div className="campaign-breakdown-head">
+      <div className="campaign-breakdown-tabs" role="tablist" aria-label="Breakdown level">
+        <button type="button" role="tab" aria-selected={level === "adset"} className={level === "adset" ? "is-active" : ""} onClick={() => setLevel("adset")}>Ad sets</button>
+        <button type="button" role="tab" aria-selected={level === "ad"} className={level === "ad" ? "is-active" : ""} onClick={() => setLevel("ad")}>Ads</button>
+      </div>
+      <span>{loading ? "Loading from Meta…" : report ? `${rows.length} ${level === "adset" ? "ad set" : "ad"}${rows.length === 1 ? "" : "s"} · ${rangeLabel(range)}` : ""}</span>
+    </div>
+    {error ? <p className="ads-manager-error" role="alert">{error}</p> : null}
+    <div className="campaign-breakdown-list">
+      {loading && !report ? <div className="campaign-breakdown-item"><span className="ads-manager-skeleton" /></div> : null}
+      {report && !rows.length ? <p className="ads-manager-no-rows">No {level === "adset" ? "ad sets" : "ads"} for this campaign.</p> : null}
+      {rows.map((row) => {
+        const status = statusInfo(row.status)
+        return <article key={row.id} className="campaign-breakdown-item">
+          <div className="campaign-breakdown-name">
+            {level === "ad" ? row.thumbnail ? <img src={row.thumbnail} alt="" loading="lazy" /> : <span className="campaign-breakdown-thumb" aria-hidden="true" /> : null}
+            <div><strong>{row.name}</strong><span className={`ads-status ${status.tone}`}>{status.label}{row.budget && money ? ` · ${format(COLUMNS[0], row.budget)} ${String(row.budgetType || "").toLowerCase()}` : ""}</span></div>
+          </div>
+          <dl className="campaign-breakdown-metrics">{cols.map((column) => <div key={column.key}><dt>{column.key === "results" && row.resultType ? row.resultType : column.label}</dt><dd>{format(column, row[column.key])}</dd></div>)}</dl>
+        </article>
+      })}
+    </div>
+  </section>
+}

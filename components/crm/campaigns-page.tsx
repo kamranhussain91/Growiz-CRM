@@ -12,7 +12,7 @@ import { EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
 import { canManageCampaigns } from "./roles"
 import { deleteCrmRecord } from "./delete-record"
 import { CampaignMetaPanel, syncedLabel } from "./meta-ads"
-import { AdsManager, adsManagerClients } from "./ads-manager"
+import { AdsManager, adsManagerClients, CampaignBreakdown, campaignNumbers, COLUMNS, DateRangeControl, DEFAULT_RANGE, rangeDates, rangeLabel, useFormat, useLinkedCampaignMetrics, type DateRangeValue, type MetricKey as AdsMetricKey, type Metrics } from "./ads-manager"
 
 type CampaignSnapshot = { week: string; impressions: number; clicks: number; results: number; spend?: number }
 type CampaignFile = { id: string; name: string; type: string; uploadedAt?: number; version?: number; purpose?: string }
@@ -85,7 +85,10 @@ function CampaignCreativePreview({ record }: { record: CrmRecord }) {
   return <div className="campaign-creative-placeholder"><Link2 aria-hidden="true" /><span>{file?.name || "Linked creative"}</span></div>
 }
 
-function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cplTarget = 0 }: {
+function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cplTarget = 0, numbers, showMoney, liveLabel = "" }: {
+  numbers: Metrics & { source: "meta" | "saved" }
+  showMoney: boolean
+  liveLabel?: string
   campaign: CrmRecord
   clientName: string
   cplTarget?: number
@@ -94,11 +97,7 @@ function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cpl
   onOpen: () => void
 }) {
   const budget = amount(campaign.data.budget)
-  const spend = amount(campaign.data.spend)
-  const impressions = amount(campaign.data.impressions)
-  const clicks = amount(campaign.data.clicks)
-  const results = amount(campaign.data.results)
-  const ctr = impressions ? clicks / impressions * 100 : 0
+  const spend = Number(numbers.spend || 0)
   const ratio = budget ? Math.min(100, spend / budget * 100) : 0
   const creative = creatives.find((item) => recordText(item, "campaign") === campaign.id)
 
@@ -110,20 +109,51 @@ function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cpl
         <p className="campaign-client-name">{clientName}{campaign.data.metaCampaignId || campaign.data.metaSyncedAt ? <span className={`meta-sync-chip ${campaign.data.metaError ? "is-error" : ""}`} title={campaign.data.metaError ? String(campaign.data.metaError) : syncedLabel(campaign.data.metaSyncedAt)}>{campaign.data.metaError ? "Meta sync issue" : `Meta · ${syncedLabel(campaign.data.metaSyncedAt).replace(/^Synced /, "")}`}</span> : null}</p>
         {!clientView ? <div className="campaign-spend-row"><span>Spend vs budget</span><strong>{money(spend)} <span>/ {budget ? money(budget) : "Not set"}</span></strong></div> : null}
         {!clientView && budget > 0 ? <div className="campaign-progress-track" role="progressbar" aria-label={`${campaign.name} budget used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio)}><span style={{ width: `${ratio}%` }} /></div> : null}
-        <div className={`campaign-card-metric-grid ${clientView ? "campaign-card-metric-grid-client" : ""}`}>
-          <div><span>Impressions</span><strong>{impressions.toLocaleString()}</strong></div>
-          <div><span>Clicks</span><strong>{clicks.toLocaleString()}</strong></div>
-          <div><span>CTR</span><strong>{percent(ctr)}</strong></div>
-          <div><span>{String(campaign.data.resultType || "Results")}</span><strong>{results.toLocaleString()}</strong></div>
-        </div>
-        {!clientView && results > 0 && spend > 0 ? <div className={`campaign-cpl ${cplTarget ? (spend / results <= cplTarget ? "is-on-target" : "is-off-target") : ""}`}><span>Cost per lead</span><strong>{money(Math.round(spend / results))}</strong>{cplTarget ? <small>{spend / results <= cplTarget ? "On target" : "Above target"} · target {money(cplTarget)}</small> : <small>Set a target in the client profile</small>}</div> : null}
+        <div className="campaign-card-range"><span>{numbers.source === "meta" ? `Meta · ${liveLabel}` : "Saved totals · all time"}</span>{numbers.source === "meta" && !Number(numbers.impressions) ? <em>No delivery in this range</em> : null}</div>
+        <MetricTiles numbers={numbers} showMoney={showMoney} cplTarget={clientView ? 0 : cplTarget} />
         <span className="campaign-card-open">View details <ArrowUpRight aria-hidden="true" /></span>
       </button>
     </article>
   )
 }
 
-function CampaignDrawer({ campaign, state, onClose, onEdit }: {
+const TILE_KEYS: AdsMetricKey[] = ["results", "costPerResult", "spend", "impressions", "reach", "linkClicks", "ctr", "cpc"]
+const CLIENT_TILE_KEYS: AdsMetricKey[] = ["results", "impressions", "reach", "linkClicks", "ctr", "frequency"]
+
+/** Small metric tiles used on campaign cards and in the campaign drawer. */
+function MetricTiles({ numbers, showMoney, cplTarget = 0, size = "card", currency = "PKR" }: { numbers: Metrics; showMoney: boolean; cplTarget?: number; size?: "card" | "drawer"; currency?: string }) {
+  const fullFormat = useFormat(currency)
+  // Cards are narrow: short labels and compact numbers (PKR 88.7K); the drawer shows full values.
+  const format = (column: (typeof COLUMNS)[number], value: number) => {
+    if (size === "drawer" || column.kind === "percent" || column.kind === "decimal") return fullFormat(column, value)
+    if (!value) return "—"
+    const symbol = currency === "PKR" ? "Rs" : currency
+    if (column.kind === "money") return `${symbol} ${value >= 1000 ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value) : Math.round(value).toLocaleString("en")}`
+    return value >= 10000 ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value) : Math.round(value).toLocaleString("en")
+  }
+  const SHORT: Partial<Record<AdsMetricKey, string>> = { spend: "Spent", impressions: "Impr.", linkClicks: "Link clicks", ctr: "CTR", cpc: "CPC", cpm: "CPM", frequency: "Freq." }
+  const keys = size === "drawer" ? (showMoney ? [...TILE_KEYS, "cpm", "frequency"] as AdsMetricKey[] : [...CLIENT_TILE_KEYS, "clicks"] as AdsMetricKey[]) : showMoney ? TILE_KEYS : CLIENT_TILE_KEYS
+  return <div className={`metric-tiles is-${size}`}>
+    {keys.map((key) => {
+      const column = COLUMNS.find((item) => item.key === key)!
+      const value = Number(numbers[key] || 0)
+      const tone = key === "costPerResult" && cplTarget && value ? (value <= cplTarget ? "is-good" : "is-bad") : ""
+      const resultName = numbers.resultType === "Messaging conversations" ? (size === "card" ? "Messages" : "Conversations") : numbers.resultType || "Results"
+      const label = key === "results" ? resultName : key === "costPerResult" ? (size === "card" ? (numbers.resultType === "Leads" ? "Cost/lead" : numbers.resultType === "Messaging conversations" ? "Cost/msg" : "Cost/result") : numbers.resultType === "Leads" ? "Cost per lead" : numbers.resultType === "Messaging conversations" ? "Cost per conversation" : "Cost per result") : size === "card" ? SHORT[key] || column.label : column.label
+      return <div key={key} title={`${column.label}: ${fullFormat(column, value)}`} className={`metric-tile ${key === "results" ? "is-primary" : ""} ${tone}`}>
+        <span>{label}</span>
+        <strong>{format(column, value)}</strong>
+        {key === "costPerResult" && cplTarget ? <small>Target {format(column, cplTarget)}</small> : null}
+      </div>
+    })}
+  </div>
+}
+
+function CampaignDrawer({ campaign, state, onClose, onEdit, range, onRangeChange, live, showMoney }: {
+  range: DateRangeValue
+  onRangeChange: (next: DateRangeValue) => void
+  live?: Metrics & { id?: string }
+  showMoney: boolean
   campaign: CrmRecord
   state: CrmState
   onClose: () => void
@@ -216,10 +246,15 @@ function CampaignDrawer({ campaign, state, onClose, onEdit }: {
         </div>
         <div className="entity-drawer-content campaign-drawer-content" role="tabpanel">
           {tab === "Overview" ? <>
-            {clientView ? <div className="campaign-client-results-grid">
+            {current.data.metaCampaignId ? <section className="campaign-live-section">
+              <div className="campaign-live-head"><div><h3>Results</h3><p>{live ? `Live from Meta · ${rangeLabel(range)}` : "Loading from Meta…"}</p></div><DateRangeControl value={range} onChange={onRangeChange} compact /></div>
+              <MetricTiles numbers={campaignNumbers(current, live as never)} showMoney={showMoney} cplTarget={clientView ? 0 : Number(client?.data.cplTarget || 0)} size="drawer" />
+              <CampaignBreakdown campaign={current} range={range} showMoney={showMoney} />
+            </section> : null}
+            {clientView && !current.data.metaCampaignId ? <div className="campaign-client-results-grid">
               {reach ? <div><span>People reached</span><strong>{reach.toLocaleString()}</strong></div> : null}<div><span>Impressions</span><strong>{impressions.toLocaleString()}</strong></div><div><span>Link clicks</span><strong>{clicks.toLocaleString()}</strong></div><div><span>{resultLabel}</span><strong>{results.toLocaleString()}</strong></div><div><span>CTR</span><strong>{percent(impressions ? clicks / impressions * 100 : 0)}</strong></div>
             </div> : null}
-            {clientView && current.data.metaSyncedAt ? <p className="meta-client-synced">Live from Meta Ads · {syncedLabel(current.data.metaSyncedAt).replace(/^Synced /, "updated ")}</p> : null}
+            {clientView && current.data.metaSyncedAt && !current.data.metaCampaignId ? <p className="meta-client-synced">Live from Meta Ads · {syncedLabel(current.data.metaSyncedAt).replace(/^Synced /, "updated ")}</p> : null}
             {!clientView || sharedClientView ? <dl className="campaign-detail-fields">
               {!clientView ? <div><dt>Client</dt><dd>{client?.name || current.clientName || "—"}</dd></div> : null}
               <div><dt>Platform</dt><dd>{recordText(current, "platform") || "—"}</dd></div>
@@ -280,8 +315,7 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
   const [status, setStatus] = useState("")
   const [platform, setPlatform] = useState("")
   const [clientId, setClientId] = useState("")
-  const [fromDate, setFromDate] = useState("")
-  const [toDate, setToDate] = useState("")
+  const [range, setRange] = useState<DateRangeValue>(DEFAULT_RANGE)
   const [view, setView] = useState<"grid" | "list">("grid")
   const [selectedId, setSelectedId] = useState("")
   const clientView = state.user.role === "client"
@@ -292,11 +326,17 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
   const creatives = useMemo(() => state.records.filter((record) => record.kind === "creative"), [state.records])
   const clients = useMemo(() => state.records.filter((record) => record.kind === "client"), [state.records])
   const selectedCampaign = campaigns.find((record) => record.id === selectedId) || null
-  const spendTotal = campaigns.reduce((sum, record) => sum + amount(record.data.spend), 0)
+  const live = useLinkedCampaignMetrics(state, campaigns, range)
+  const liveFor = (record: CrmRecord) => record.data.metaCampaignId ? live.byMetaId.get(String(record.data.metaCampaignId)) : undefined
+  const numbersFor = (record: CrmRecord) => campaignNumbers(record, liveFor(record))
+  const moneyFor = (record: CrmRecord) => clientView ? live.moneyByClient.get(String(record.client)) === true : true
+  const { from: rangeFrom, to: rangeTo } = rangeDates(range)
+  const visibleForTotals = campaigns.filter((record) => record.data.metaCampaignId || !rangeFrom || (() => { const start = recordText(record, "startDate") || recordText(record, "date"); const end = recordText(record, "endDate") || start; return (!end || end >= rangeFrom) && (!start || start <= rangeTo) })())
+  const spendTotal = visibleForTotals.reduce((sum, record) => sum + Number(numbersFor(record).spend || 0), 0)
   const budgetTotal = campaigns.reduce((sum, record) => sum + amount(record.data.budget), 0)
-  const impressionTotal = campaigns.reduce((sum, record) => sum + amount(record.data.impressions), 0)
-  const clickTotal = campaigns.reduce((sum, record) => sum + amount(record.data.clicks), 0)
-  const resultTotal = campaigns.reduce((sum, record) => sum + amount(record.data.results), 0)
+  const impressionTotal = visibleForTotals.reduce((sum, record) => sum + Number(numbersFor(record).impressions || 0), 0)
+  const clickTotal = visibleForTotals.reduce((sum, record) => sum + Number(numbersFor(record).linkClicks || 0), 0)
+  const resultTotal = visibleForTotals.reduce((sum, record) => sum + Number(numbersFor(record).results || 0), 0)
   const activeCount = campaigns.filter((record) => recordText(record, "status").toLowerCase() === "active").length
   const resultCtr = impressionTotal ? clickTotal / impressionTotal * 100 : 0
   const costPerResult = resultTotal ? spendTotal / resultTotal : 0
@@ -306,9 +346,10 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
     const label = `${record.name} ${client?.name || record.clientName || ""} ${recordText(record, "platform")}`.toLowerCase()
     const start = recordText(record, "startDate") || recordText(record, "date")
     const end = recordText(record, "endDate") || start
-    const dateMatches = (!fromDate || !end || end >= fromDate) && (!toDate || !start || start <= toDate)
+    // Campaigns linked to Meta always show (with numbers for the range); others must run during the range.
+    const dateMatches = Boolean(record.data.metaCampaignId) || ((!rangeFrom || !end || end >= rangeFrom) && (!rangeTo || !start || start <= rangeTo))
     return (!status || recordText(record, "status") === status) && (!platform || recordText(record, "platform") === platform) && (!clientId || record.client === clientId) && dateMatches && label.includes(search.trim().toLowerCase())
-  }), [campaigns, clientId, clients, fromDate, platform, search, status, toDate])
+  }), [campaigns, clientId, clients, rangeFrom, platform, search, status, rangeTo])
 
   return (
     <div className="overview-page workflow-page campaigns-page">
@@ -330,20 +371,20 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
         {!clientView ? <StatCard label="Cost per result" value={resultTotal ? money(costPerResult) : "—"} detail="Spend divided by results" /> : <StatCard label="CTR" value={percent(resultCtr)} detail="Clicks divided by impressions" />}
       </div>
       <section className="overview-panel campaign-list-panel">
-        <div className="overview-panel-heading"><div><h2>All campaigns</h2><p>Filter by status, platform, client, or active dates.</p></div><div className="view-toggle" role="group" aria-label="Campaign card layout"><button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grid</button><button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button></div></div>
+        <div className="overview-panel-heading"><div><h2>All campaigns</h2><p>Filter by status, platform, client and date range. Linked campaigns show live Meta numbers for the range.</p></div><div className="view-toggle" role="group" aria-label="Campaign card layout"><button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grid</button><button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button></div></div>
         <div className="campaign-filter-row">
           <label className="filter-search"><Search aria-hidden="true" /><span className="sr-only">Search campaigns</span><input aria-label="Search campaigns" type="search" placeholder="Search campaigns" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
           <label className="filter-select"><span className="sr-only">Filter by status</span><select aria-label="Filter campaigns by status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{campaignStatuses.map((value) => <option key={value}>{value}</option>)}</select></label>
           <label className="filter-select"><span className="sr-only">Filter by platform</span><select aria-label="Filter campaigns by platform" value={platform} onChange={(event) => setPlatform(event.target.value)}><option value="">All platforms</option>{platforms.map((value) => <option key={value}>{value}</option>)}</select></label>
           {!clientView ? <label className="filter-select"><span className="sr-only">Filter by client</span><select aria-label="Filter campaigns by client" value={clientId} onChange={(event) => setClientId(event.target.value)}><option value="">All clients</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label> : null}
-          <label className="campaign-date-filter"><span>From</span><input aria-label="Campaign start date" type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} /></label>
-          <label className="campaign-date-filter"><span>To</span><input aria-label="Campaign end date" type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} /></label>
+          <DateRangeControl value={range} onChange={setRange} />
+          {live.loading ? <span className="campaign-live-status">Updating from Meta…</span> : live.error ? <span className="campaign-live-status is-error" title={live.error}>Meta: {live.error}</span> : null}
         </div>
         {visibleCampaigns.length ? <div className={`campaign-work-grid ${view === "list" ? "is-list" : ""}`}>
-          {visibleCampaigns.map((campaign) => <CampaignCard key={campaign.id} campaign={campaign} cplTarget={Number(clients.find((client) => client.id === campaign.client)?.data.cplTarget || 0)} clientName={clients.find((client) => client.id === campaign.client)?.name || campaign.clientName || "Client"} creatives={creatives.filter((creative) => creative.client === campaign.client)} clientView={clientView} onOpen={() => setSelectedId(campaign.id)} />)}
+          {visibleCampaigns.map((campaign) => <CampaignCard key={campaign.id} numbers={numbersFor(campaign)} showMoney={moneyFor(campaign)} liveLabel={rangeLabel(range)} campaign={campaign} cplTarget={Number(clients.find((client) => client.id === campaign.client)?.data.cplTarget || 0)} clientName={clients.find((client) => client.id === campaign.client)?.name || campaign.clientName || "Client"} creatives={creatives.filter((creative) => creative.client === campaign.client)} clientView={clientView} onOpen={() => setSelectedId(campaign.id)} />)}
         </div> : <EmptyState title="No campaigns match these filters" description={campaigns.length ? "Clear a filter or adjust the search and date range." : "Create a campaign to start tracking delivery and results."} action={canCreate && campaigns.length === 0 ? <button className="button-primary" type="button" onClick={() => onCreate("campaign")}><Plus aria-hidden="true" /> Add campaign</button> : undefined} />}
       </section>
-      {selectedCampaign ? <CampaignDrawer campaign={selectedCampaign} state={state} onClose={() => setSelectedId("")} onEdit={(record) => { setSelectedId(""); onEdit(record) }} /> : null}
+      {selectedCampaign ? <CampaignDrawer campaign={selectedCampaign} state={state} range={range} onRangeChange={setRange} live={liveFor(selectedCampaign)} showMoney={moneyFor(selectedCampaign)} onClose={() => setSelectedId("")} onEdit={(record) => { setSelectedId(""); onEdit(record) }} /> : null}
       </>}
     </div>
   )
