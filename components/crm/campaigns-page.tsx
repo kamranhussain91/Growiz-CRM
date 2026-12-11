@@ -11,7 +11,7 @@ import { CrmRecord, CrmState, recordText } from "./types"
 import { EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
 import { canManageCampaigns } from "./roles"
 import { deleteCrmRecord } from "./delete-record"
-import { CampaignMetaPanel, syncedLabel } from "./meta-ads"
+import { CampaignMetaPanel } from "./meta-ads"
 import { AdsManager, adsManagerClients, CampaignBreakdown, campaignNumbers, COLUMNS, DateRangeControl, DEFAULT_RANGE, rangeDates, rangeLabel, useFormat, useLinkedCampaignMetrics, type DateRangeValue, type MetricKey as AdsMetricKey, type Metrics } from "./ads-manager"
 
 type CampaignSnapshot = { week: string; impressions: number; clicks: number; results: number; spend?: number }
@@ -98,7 +98,6 @@ function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cpl
 }) {
   const budget = amount(campaign.data.budget)
   const spend = Number(numbers.spend || 0)
-  const ratio = budget ? Math.min(100, spend / budget * 100) : 0
   const creative = creatives.find((item) => recordText(item, "campaign") === campaign.id)
 
   return (
@@ -106,11 +105,9 @@ function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cpl
       <div className="campaign-work-preview">{creative ? <CampaignCreativePreview record={creative} /> : <div className="campaign-creative-placeholder"><ImageIcon aria-hidden="true" /><span>No linked creative</span></div>}</div>
       <button className="campaign-work-body" type="button" onClick={onOpen} aria-label={`Open campaign ${campaign.name}`}>
         <div className="campaign-work-title-row"><div><span className="campaign-platform-badge">{recordText(campaign, "platform") || "Platform not set"}</span><h2>{campaign.name}</h2></div><StatusBadge status={recordText(campaign, "status")} /></div>
-        <p className="campaign-client-name">{clientName}{campaign.data.metaCampaignId || campaign.data.metaSyncedAt ? <span className={`meta-sync-chip ${campaign.data.metaError ? "is-error" : ""}`} title={campaign.data.metaError ? String(campaign.data.metaError) : syncedLabel(campaign.data.metaSyncedAt)}>{campaign.data.metaError ? "Meta sync issue" : `Meta · ${syncedLabel(campaign.data.metaSyncedAt).replace(/^Synced /, "")}`}</span> : null}</p>
-        {!clientView ? <div className="campaign-spend-row"><span>Spend vs budget</span><strong>{money(spend)} <span>/ {budget ? money(budget) : "Not set"}</span></strong></div> : null}
-        {!clientView && budget > 0 ? <div className="campaign-progress-track" role="progressbar" aria-label={`${campaign.name} budget used`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(ratio)}><span style={{ width: `${ratio}%` }} /></div> : null}
-        <div className="campaign-card-range"><span>{numbers.source === "meta" ? `Meta · ${liveLabel}` : "Saved totals · all time"}</span>{numbers.source === "meta" && !Number(numbers.impressions) ? <em>No delivery in this range</em> : null}</div>
-        <MetricTiles numbers={numbers} showMoney={showMoney} cplTarget={clientView ? 0 : cplTarget} />
+        <p className="campaign-client-name">{clientName}</p>
+        <div className="campaign-card-range"><span>{numbers.source === "meta" ? liveLabel : "All time"}</span>{numbers.source === "meta" && !Number(numbers.impressions) ? <em>No delivery in this range</em> : null}</div>
+        <MetricTiles numbers={{ ...numbers, budget: Number(numbers.budget || 0) || budget, budgetType: String((numbers as { budgetType?: string }).budgetType || campaign.data.budgetType || "") } as never} showMoney={showMoney} cplTarget={clientView ? 0 : cplTarget} />
         <span className="campaign-card-open">View details <ArrowUpRight aria-hidden="true" /></span>
       </button>
     </article>
@@ -120,7 +117,7 @@ function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cpl
 /** What "results" means for each campaign goal (matches Meta's Results column). */
 const GOAL_LABELS: Record<string, { name: string; short: string; cost: string; costShort: string }> = {
   Leads: { name: "Leads", short: "Leads", cost: "Cost per lead", costShort: "Cost/lead" },
-  "Messaging conversations": { name: "Conversations", short: "Conversations", cost: "Cost per conversation", costShort: "Cost/conv." },
+  "Messaging conversations": { name: "Conversations", short: "Messages", cost: "Cost per conversation", costShort: "Cost/msg" },
   Purchases: { name: "Purchases", short: "Purchases", cost: "Cost per purchase", costShort: "Cost/sale" },
   "Link clicks": { name: "Link clicks (result)", short: "Clicks", cost: "Cost per click", costShort: "Cost/click" },
   "Landing page views": { name: "Landing page views", short: "Page views", cost: "Cost per page view", costShort: "Cost/view" },
@@ -130,8 +127,9 @@ const GOAL_LABELS: Record<string, { name: string; short: string; cost: string; c
   "": { name: "Results", short: "Results", cost: "Cost per result", costShort: "Cost/result" },
 }
 
-const TILE_KEYS: AdsMetricKey[] = ["results", "costPerResult", "spend", "impressions", "reach", "linkClicks", "ctr", "cpc"]
-const CLIENT_TILE_KEYS: AdsMetricKey[] = ["results", "impressions", "reach", "linkClicks", "ctr", "frequency"]
+// Same simple tile set for every campaign card, new or existing (4 per row, aligned).
+const TILE_KEYS: AdsMetricKey[] = ["results", "costPerResult", "spend", "budget", "impressions", "reach", "frequency", "cpm", "linkClicks", "ctr", "cpc", "clicks"]
+const CLIENT_TILE_KEYS: AdsMetricKey[] = ["results", "impressions", "reach", "frequency", "linkClicks", "ctr", "clicks", "postEngagement"]
 
 /** Small metric tiles used on campaign cards and in the campaign drawer. */
 function MetricTiles({ numbers, showMoney, cplTarget = 0, size = "card", currency = "PKR" }: { numbers: Metrics; showMoney: boolean; cplTarget?: number; size?: "card" | "drawer"; currency?: string }) {
@@ -144,8 +142,8 @@ function MetricTiles({ numbers, showMoney, cplTarget = 0, size = "card", currenc
     if (column.kind === "money") return `${symbol} ${value >= 1000 ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value) : Math.round(value).toLocaleString("en")}`
     return value >= 10000 ? new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value) : Math.round(value).toLocaleString("en")
   }
-  const SHORT: Partial<Record<AdsMetricKey, string>> = { spend: "Spent", impressions: "Impr.", linkClicks: "Link clicks", ctr: "CTR", cpc: "CPC", cpm: "CPM", frequency: "Freq." }
-  const keys = size === "drawer" ? (showMoney ? [...TILE_KEYS, "cpm", "frequency"] as AdsMetricKey[] : [...CLIENT_TILE_KEYS, "clicks"] as AdsMetricKey[]) : showMoney ? TILE_KEYS : CLIENT_TILE_KEYS
+  const SHORT: Partial<Record<AdsMetricKey, string>> = { spend: "Spent", budget: "Budget", impressions: "Impr.", linkClicks: "Link clicks", ctr: "CTR", cpc: "CPC", cpm: "CPM", frequency: "Freq.", clicks: "All clicks", postEngagement: "Engagement" }
+  const keys = showMoney ? TILE_KEYS : CLIENT_TILE_KEYS
   return <div className={`metric-tiles is-${size}`}>
     {keys.map((key) => {
       const column = COLUMNS.find((item) => item.key === key)!
@@ -159,6 +157,7 @@ function MetricTiles({ numbers, showMoney, cplTarget = 0, size = "card", currenc
         <span>{label}</span>
         <strong>{format(column, value)}</strong>
         {key === "costPerResult" && cplTarget && targetApplies ? <small>Target {format(column, cplTarget)}</small> : null}
+        {key === "budget" ? <small>{!value ? "Not set" : String((numbers as { budgetType?: string }).budgetType || "").toLowerCase() === "daily" ? "Daily" : Number(numbers.spend || 0) ? `${Math.round(Number(numbers.spend || 0) / value * 100)}% used` : "Lifetime"}</small> : null}
       </div>
     })}
   </div>
@@ -269,7 +268,6 @@ function CampaignDrawer({ campaign, state, onClose, onEdit, range, onRangeChange
             {clientView && !current.data.metaCampaignId ? <div className="campaign-client-results-grid">
               {reach ? <div><span>People reached</span><strong>{reach.toLocaleString()}</strong></div> : null}<div><span>Impressions</span><strong>{impressions.toLocaleString()}</strong></div><div><span>Link clicks</span><strong>{clicks.toLocaleString()}</strong></div><div><span>{resultLabel}</span><strong>{results.toLocaleString()}</strong></div><div><span>CTR</span><strong>{percent(impressions ? clicks / impressions * 100 : 0)}</strong></div>
             </div> : null}
-            {clientView && current.data.metaSyncedAt && !current.data.metaCampaignId ? <p className="meta-client-synced">Live from Meta Ads · {syncedLabel(current.data.metaSyncedAt).replace(/^Synced /, "updated ")}</p> : null}
             {!clientView || sharedClientView ? <dl className="campaign-detail-fields">
               {!clientView ? <div><dt>Client</dt><dd>{client?.name || current.clientName || "—"}</dd></div> : null}
               <div><dt>Platform</dt><dd>{recordText(current, "platform") || "—"}</dd></div>

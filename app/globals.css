@@ -2755,3 +2755,13 @@ html:has(.login-page) { background: #F7F6FB; }
 .meta-sync-scheduler ol { margin: 10px 0 2px; padding-left: 20px; display: grid; gap: 6px; color: var(--muted-foreground); }
 .meta-sync-scheduler code { border-radius: 5px; background: var(--muted); padding: 1px 6px; color: var(--foreground); font-size: 12px; word-break: break-all; }
 @media (max-width: 760px) { .meta-sync-grid { grid-template-columns: 1fr; } }
+.metric-tiles.is-drawer { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.metric-tiles.is-drawer:has(> :nth-child(12)) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.metric-tiles.is-card { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.campaign-work-grid.is-list .metric-tiles.is-card { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.campaign-card-range { margin-top: 12px; }
+@media (max-width: 760px) { .metric-tiles.is-drawer, .metric-tiles.is-drawer:has(> :nth-child(12)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.metric-tiles.is-card .metric-tile { min-height: 58px; }
+.metric-tiles.is-card .metric-tile small { line-height: 1.3; }
+.metric-tiles .metric-tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.campaign-work-title-row { min-height: 58px; align-items: flex-start; }

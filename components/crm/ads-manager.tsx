@@ -327,7 +327,7 @@ export function AdsManager({ state }: { state: CrmState }) {
           </tr></tfoot> : null}
         </table>
       </div>
-      {report ? <p className="ads-manager-foot">Live from Meta Ads Manager · {new Date(report.fetchedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}{report.cached ? " (cached, refresh for the latest)" : ""}{!showMoney ? " · Spend is hidden for this account" : ""}</p> : null}
+      {report ? <p className="ads-manager-foot">Live from Meta Ads Manager{!showMoney ? " · Spend is hidden for this account" : ""}</p> : null}
     </div>
   </section>
 }
@@ -345,6 +345,7 @@ export function rangeParams(range: DateRangeValue) {
 
 export function rangeLabel(range: DateRangeValue) {
   if (range.preset === "custom") return `${range.since} → ${range.until}`
+  if (range.preset === "maximum") return "All time"
   return DATE_OPTIONS.find((option) => option.value === range.preset)?.label || "Last 30 days"
 }
 

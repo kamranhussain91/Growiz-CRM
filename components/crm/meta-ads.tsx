@@ -119,11 +119,11 @@ export function CampaignMetaPanel({ campaign, state, canEdit }: { campaign: CrmR
   const linkedElsewhere = new Set(state.records.filter((record) => record.kind === "campaign" && record.id !== campaign.id && record.data.metaCampaignId).map((record) => String(record.data.metaCampaignId)))
 
   return <section className="meta-card meta-campaign-card">
-    <div className="meta-card-head"><div><h3>Meta Ads</h3><p className="meta-muted">{linkedId ? "Results import from Ads Manager every day." : "Link to Ads Manager to import results automatically."}</p></div>{linkedId ? <span className="meta-pill is-on">Live sync</span> : <span className="meta-pill">Manual</span>}</div>
+    <div className="meta-card-head"><div><h3>Meta Ads</h3><p className="meta-muted">{linkedId ? "Results update automatically from Ads Manager." : "Link to Ads Manager to import results automatically."}</p></div>{linkedId ? <span className="meta-pill is-on">Live sync</span> : <span className="meta-pill">Manual</span>}</div>
     {!connected ? <p className="meta-muted">Meta isn’t connected yet. Ask an admin to add the Meta token in Vercel.</p>
       : !account ? <p className="meta-muted">Link {client?.name || "this client"}’s ad account first: Clients → {client?.name || "client"} → Profile → Meta Ads.</p>
       : linkedId ? <>
-        <p className="meta-current"><strong>{String(campaign.data.metaName || linkedId)}</strong> <span>{statusLabel(String(campaign.data.metaStatus || ""))}{campaign.data.metaStatus ? " · " : ""}{syncedLabel(campaign.data.metaSyncedAt)}{campaign.data.resultType ? ` · Results = ${String(campaign.data.resultType).toLowerCase()}` : ""}</span></p>
+        <p className="meta-current"><strong>{String(campaign.data.metaName || linkedId)}</strong> <span>{statusLabel(String(campaign.data.metaStatus || ""))}{campaign.data.resultType ? ` · Results = ${String(campaign.data.resultType).toLowerCase()}` : ""}</span></p>
         {campaign.data.metaError ? <p className="meta-error" role="alert">Last sync failed: {String(campaign.data.metaError)}</p> : null}
         <div className="meta-form-row">
           <button className="button-primary" type="button" disabled={busy} onClick={() => void run({ action: "syncMetaCampaign", id: campaign.id }, "Results updated from Meta.")}><RefreshCw aria-hidden="true" />{busy ? "Syncing…" : "Sync now"}</button>
