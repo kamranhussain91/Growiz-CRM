@@ -28,3 +28,27 @@
 .settings-activity-list time { color: var(--muted-foreground); font-size: 10px; white-space: nowrap; }
 @media (max-width: 640px) { .settings-activity-list li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
 .settings-backup-actions { display: inline-flex; gap: 6px; } .finance-reopen input { min-height: 34px; border: 1px solid var(--input); border-radius: 8px; background: var(--background); padding: 0 10px; color: var(--foreground); font-weight: 400; }
+
+/* Settings: aligned two-column layout */
+.settings-page { max-width: 1180px; gap: 16px; }
+.settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+.settings-grid > .settings-card, .settings-grid .settings-span > .settings-card, .settings-grid .settings-span > section { height: 100%; margin: 0; }
+.settings-span { grid-column: 1 / -1; }
+.settings-card { padding: 18px 20px; border-radius: 14px; }
+.settings-card-heading h2, .meta-sync-card-head h2 { font-size: 15.5px; }
+.settings-card-heading p, .meta-sync-card-head p { font-size: 13px; }
+.settings-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; margin-top: 16px; }
+.settings-form label { gap: 5px; font-size: 12.5px; color: var(--muted-foreground); }
+.settings-form input, .settings-form select { min-height: 38px; font-size: 13.5px; }
+.settings-span-field { grid-column: 1 / -1; justify-content: flex-end; }
+.settings-status { margin-top: 14px; font-size: 13px; }
+.settings-backup-list { max-height: 230px; overflow-y: auto; }
+.settings-backup-list li { padding: 10px 0; }
+.settings-backup-list strong, .settings-backup-list span { font-size: 13px; }
+.meta-sync-card { margin-top: 0; padding: 18px 20px; }
+.settings-activity-list { max-height: 360px; }
+.settings-activity-list li { font-size: 12.5px; padding: 9px 2px; }
+.settings-activity-list small { font-size: 11px; }
+.settings-activity-list time { font-size: 11.5px; }
+@media (max-width: 900px) { .settings-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .settings-form { grid-template-columns: minmax(0, 1fr); } }

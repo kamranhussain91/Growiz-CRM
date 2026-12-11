@@ -134,6 +134,8 @@ export function AdsManager({ state }: { state: CrmState }) {
   const [error, setError] = useState("")
   const [refreshKey, setRefreshKey] = useState(0)
   const requestId = useRef(0)
+  // New numbers after every auto-sync.
+  const syncStamp = Number(state.meta?.sync?.lastRunAt || 0)
 
   useEffect(() => { if (!clientId && clients[0]) setClientId(clients[0].id) }, [clientId, clients])
 
@@ -152,7 +154,7 @@ export function AdsManager({ state }: { state: CrmState }) {
     crmAction<Report & { ok?: boolean }>(params).then((result) => { if (id === requestId.current) setReport(result) })
       .catch((cause) => { if (id === requestId.current) setError(cause instanceof Error ? cause.message : "Meta results could not be loaded.") })
       .finally(() => { if (id === requestId.current) setLoading(false) })
-  }, [params, clientId, datePreset, since, until, refreshKey])
+  }, [params, clientId, datePreset, since, until, refreshKey, syncStamp])
 
   const currency = report?.account.currency || "PKR"
   const format = useFormat(currency)
@@ -389,7 +391,7 @@ export function useLinkedCampaignMetrics(state: CrmState, campaigns: CrmRecord[]
     const linkedClients = new Set(state.records.filter((record) => record.kind === "client" && record.data.metaAdAccountId).map((record) => record.id))
     return [...new Set(campaigns.filter((campaign) => campaign.data.metaCampaignId && campaign.client && linkedClients.has(campaign.client)).map((campaign) => String(campaign.client)))].sort()
   }, [campaigns, state.records])
-  const key = JSON.stringify([clientIds, rangeParams(range)])
+  const key = JSON.stringify([clientIds, rangeParams(range), Number(state.meta?.sync?.lastRunAt || 0)])
   useEffect(() => {
     if (!clientIds.length) { setByMetaId(new Map()); return }
     if (range.preset === "custom" && (!range.since || !range.until || range.since > range.until)) return
@@ -431,7 +433,7 @@ export function campaignNumbers(campaign: CrmRecord, live: ReportRow | undefined
 }
 
 /** Ad set / ad breakdown inside an opened CRM campaign that is linked to Meta. */
-export function CampaignBreakdown({ campaign, range, showMoney }: { campaign: CrmRecord; range: DateRangeValue; showMoney: boolean }) {
+export function CampaignBreakdown({ campaign, range, showMoney, syncStamp = 0 }: { campaign: CrmRecord; range: DateRangeValue; showMoney: boolean; syncStamp?: number }) {
   const metaId = String(campaign.data.metaCampaignId || "")
   const [level, setLevel] = useState<"adset" | "ad">("adset")
   const [report, setReport] = useState<Report | null>(null)
@@ -448,7 +450,7 @@ export function CampaignBreakdown({ campaign, range, showMoney }: { campaign: Cr
       .catch((cause) => { if (live) setError(cause instanceof Error ? cause.message : "Meta results could not be loaded.") })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
-  }, [campaign.client, level, metaId, range])
+  }, [campaign.client, level, metaId, range, syncStamp])
   const money = report ? report.showMoney : showMoney
   const cols = (["results", "costPerResult", "spend", "impressions", "reach", "ctr", "cpc"] as MetricKey[]).map((key) => COLUMNS.find((column) => column.key === key)!).filter((column) => money || !column.money)
   const rows = [...(report?.rows || [])].sort((a, b) => Number(b.spend || b.impressions || 0) - Number(a.spend || a.impressions || 0))

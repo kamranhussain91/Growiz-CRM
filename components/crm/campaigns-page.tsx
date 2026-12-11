@@ -13,7 +13,6 @@ import { canManageCampaigns } from "./roles"
 import { deleteCrmRecord } from "./delete-record"
 import { CampaignMetaPanel, syncedLabel } from "./meta-ads"
 import { AdsManager, adsManagerClients, CampaignBreakdown, campaignNumbers, COLUMNS, DateRangeControl, DEFAULT_RANGE, rangeDates, rangeLabel, useFormat, useLinkedCampaignMetrics, type DateRangeValue, type MetricKey as AdsMetricKey, type Metrics } from "./ads-manager"
-import { MetaSyncStatus } from "./meta-auto-sync"
 
 type CampaignSnapshot = { week: string; impressions: number; clicks: number; results: number; spend?: number }
 type CampaignFile = { id: string; name: string; type: string; uploadedAt?: number; version?: number; purpose?: string }
@@ -265,7 +264,7 @@ function CampaignDrawer({ campaign, state, onClose, onEdit, range, onRangeChange
             {current.data.metaCampaignId ? <section className="campaign-live-section">
               <div className="campaign-live-head"><div><h3>Results</h3><p>{live ? `Live from Meta · ${rangeLabel(range)}` : "Loading from Meta…"}</p></div><DateRangeControl value={range} onChange={onRangeChange} compact /></div>
               <MetricTiles numbers={campaignNumbers(current, live as never)} showMoney={showMoney} cplTarget={clientView ? 0 : Number(client?.data.cplTarget || 0)} size="drawer" />
-              <CampaignBreakdown campaign={current} range={range} showMoney={showMoney} />
+              <CampaignBreakdown campaign={current} range={range} showMoney={showMoney} syncStamp={Number(state.meta?.sync?.lastRunAt || 0)} />
             </section> : null}
             {clientView && !current.data.metaCampaignId ? <div className="campaign-client-results-grid">
               {reach ? <div><span>People reached</span><strong>{reach.toLocaleString()}</strong></div> : null}<div><span>Impressions</span><strong>{impressions.toLocaleString()}</strong></div><div><span>Link clicks</span><strong>{clicks.toLocaleString()}</strong></div><div><span>{resultLabel}</span><strong>{results.toLocaleString()}</strong></div><div><span>CTR</span><strong>{percent(impressions ? clicks / impressions * 100 : 0)}</strong></div>
@@ -389,7 +388,6 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
           <label className="filter-select"><span className="sr-only">Filter by platform</span><select aria-label="Filter campaigns by platform" value={platform} onChange={(event) => setPlatform(event.target.value)}><option value="">All platforms</option>{platforms.map((value) => <option key={value}>{value}</option>)}</select></label>
           {!clientView ? <label className="filter-select"><span className="sr-only">Filter by client</span><select aria-label="Filter campaigns by client" value={clientId} onChange={(event) => setClientId(event.target.value)}><option value="">All clients</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label> : null}
           <DateRangeControl value={range} onChange={setRange} />
-          {!clientView ? <MetaSyncStatus sync={state.meta?.sync} /> : null}
           {live.loading ? <span className="campaign-live-status">Updating from Meta…</span> : live.error ? <span className="campaign-live-status is-error" title={live.error}>Meta: {live.error}</span> : null}
         </div>
       </div>

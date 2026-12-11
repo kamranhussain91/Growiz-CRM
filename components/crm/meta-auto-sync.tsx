@@ -1,10 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { RefreshCw } from "lucide-react"
 import { crmAction, refreshCrm } from "./client-api"
 import type { CrmMetaSync, CrmState } from "./types"
-import { canManageCampaigns } from "./roles"
+import { canSeeCampaigns } from "./roles"
 import { showToast } from "./feedback"
 
 const TICK_MS = 5 * 60 * 1000
@@ -33,19 +33,23 @@ export function agoLabel(at: number) {
 }
 
 /**
- * While an admin or marketer has the CRM open, ask the server every 5 minutes whether the Meta sync is due.
+ * While anyone who can see campaigns (admins, team, clients) has the CRM open, ask the server every 5 minutes whether the Meta sync is due.
  * The server decides (based on the interval in Settings), so several open tabs never sync more than once.
  */
 export function useMetaAutoSync(state: CrmState | null) {
-  const enabled = Boolean(state && state.meta?.connected && canManageCampaigns(state.user.role) && Number(state.meta.sync?.intervalMinutes || 0) > 0)
+  const enabled = Boolean(state && state.meta?.connected && canSeeCampaigns(state.user.role) && Number(state.meta.sync?.intervalMinutes || 0) > 0)
+  const knownRun = Number(state?.meta?.sync?.lastRunAt || 0)
+  const knownRef = useRef(knownRun)
+  knownRef.current = knownRun
   useEffect(() => {
     if (!enabled) return
     let stopped = false
     const tick = async () => {
       if (stopped || document.visibilityState === "hidden") return
       try {
-        const result = await crmAction<{ ok?: boolean; ran?: boolean; result?: { synced?: number } }>({ action: "metaSyncTick" })
-        if (result.ran && Number(result.result?.synced || 0) > 0) await refreshCrm()
+        const result = await crmAction<{ ok?: boolean; ran?: boolean; status?: { lastRunAt?: number } }>({ action: "metaSyncTick" })
+        // A sync ran (here, in another tab, or by the scheduler): reload so every open view shows the new numbers.
+        if (result.ran || Number(result.status?.lastRunAt || 0) > knownRef.current) await refreshCrm()
       } catch { /* the next tick retries */ }
     }
     const first = window.setTimeout(() => void tick(), 15000)
@@ -103,7 +107,7 @@ export function MetaSyncSettingsCard({ state }: { state: CrmState }) {
     <div className="meta-sync-grid">
       <label><span>Sync interval</span><select value={interval} disabled={Boolean(busy)} onChange={(event) => void saveInterval(Number(event.target.value))}>{SYNC_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
       <div><span>Last sync</span><strong>{agoLabel(sync?.lastRunAt || 0)}</strong><small>{last ? `${Number(last.synced || 0)} updated${last.failed ? ` · ${last.failed} failed` : ""}${sync?.lastSource ? ` · ${sync.lastSource === "crm" ? "while the CRM was open" : sync.lastSource === "scheduler" ? "by the scheduler" : sync.lastSource === "daily" ? "daily backup" : "manual"}` : ""}` : "Waiting for the first sync"}</small></div>
-      <div><span>Next sync</span><strong>{sync?.intervalMinutes ? (sync.nextRunAt <= Date.now() ? "Due now" : new Date(sync.nextRunAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })) : "Off"}</strong><small>{sync?.intervalMinutes ? "Runs while anyone on your team has the CRM open" : "Only the daily 9:00 AM backup sync runs"}</small></div>
+      <div><span>Next sync</span><strong>{sync?.intervalMinutes ? (sync.nextRunAt <= Date.now() ? "Due now" : new Date(sync.nextRunAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })) : "Off"}</strong><small>{sync?.intervalMinutes ? "Runs while anyone (team or client) has the CRM open, and by your scheduler" : "Only the daily 9:00 AM backup sync runs"}</small></div>
     </div>
     {last?.error ? <p className="meta-error" role="alert">Last sync: {last.error}</p> : null}
     {error ? <p className="meta-error" role="alert">{error}</p> : null}

@@ -42,7 +42,7 @@ function BasicSettings({ initial, reload }: { initial: Settings; reload: () => P
       <label>Support / contact email<input type="email" maxLength={254} value={values.email} onChange={(event) => setValues({ ...values, email: event.target.value })} /></label>
       <label>Timezone<select value={values.timezone} required onChange={(event) => setValues({ ...values, timezone: event.target.value })}>{Array.from(new Set([values.timezone, ...TIMEZONES].filter(Boolean))).map((zone) => <option key={zone} value={zone}>{zone === 'Asia/Karachi' ? 'Asia/Karachi (Pakistan, UTC+5)' : zone}</option>)}</select></label>
       <label>Default currency<select value={values.currency} onChange={(event) => setValues({ ...values, currency: event.target.value })}>{['PKR','USD','GBP','AUD'].map((currency) => <option key={currency} value={currency}>{currency}</option>)}</select></label>
-      <div className="settings-actions"><button className="button-primary" disabled={pending} type="submit">{pending ? 'Saving…' : 'Save'}</button>{notice ? <span role={notice.error ? 'alert' : 'status'}>{notice.text}</span> : null}</div>
+      <div className="settings-actions settings-span-field"><button className="button-primary" disabled={pending} type="submit">{pending ? 'Saving…' : 'Save'}</button>{notice ? <span role={notice.error ? 'alert' : 'status'}>{notice.text}</span> : null}</div>
     </form>
   </section>
 }
@@ -86,6 +86,7 @@ function BackupCard({ isOwner = false }: { isOwner?: boolean }) {
 
 type AuditEntry = { id: string; created_at: number; actor: string; actor_name: string; role: string; action: string; kind: string; record_name: string }
 const ACTION_LABELS: Record<string, string> = {
+  metaSyncNow: 'Synced Meta results now', metaSyncSettings: 'Changed Meta auto-sync interval', linkMetaCampaign: 'Linked Meta campaign for', syncMetaCampaign: 'Synced Meta results for', setClientMetaAccount: 'Set Meta ad account for', editBankEntry: 'Edited bank entry', deleteBankEntry: 'Deleted bank entry', deleteRecord: 'Deleted',
   create: "Created", update: "Updated", member: "Changed access for", inviteMember: "Invited", assignClientTeam: "Changed client team for",
   settings: "Updated workspace settings", businessProfile: "Updated business profile", convert: "Converted lead", createClientTask: "Requested task",
   message: "Messaged on", concern: "Raised a concern on", resolveConcern: "Resolved concern on", reviewAsset: "Reviewed", submitAssetForReview: "Submitted for review",
@@ -113,5 +114,5 @@ function ActivityLogCard() {
 
 export function SettingsPage({ isOwner = false, state = null }: { isOwner?: boolean; state?: CrmState | null }) {
   const { data, error, mutate } = useSWR<{ settings: Settings }>('/api?route=crm&scope=settings', fetcher)
-  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="tab" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} />{state ? <MetaSyncSettingsCard state={state} /> : null}<BackupCard isOwner={isOwner} /><ActivityLogCard /></>}</div>
+  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="tab" /> : <div className="settings-grid"><BasicSettings initial={data.settings} reload={() => mutate()} /><BackupCard isOwner={isOwner} />{state ? <div className="settings-span"><MetaSyncSettingsCard state={state} /></div> : null}<div className="settings-span"><ActivityLogCard /></div></div>}</div>
 }
