@@ -9,6 +9,7 @@ import { InvoicePaper } from "./invoice-paper"
 import { bankRemittance, billingContact, downloadInvoicePdf, styledInvoiceStatus } from "./invoice-data"
 import type { BillingParty, CrmRecord, CrmState } from "./types"
 import { currencyLabel, dateKey, dateLabel, invoiceNumber, toCents } from "./finance-utils"
+import { confirmAction } from "./confirm-dialog"
 
 type InvoiceLine = { description: string; qty: number; rate: number | string }
 type InvoiceData = Record<string, unknown>
@@ -162,7 +163,7 @@ export function FinanceInvoiceDialog({ state, invoice, initialClientId = "", ini
   }
 
   async function saveVoid() {
-    if (!source || !window.confirm("Void this invoice? Posted payments cannot be voided.")) return
+    if (!source || !await confirmAction({ title: "Void this invoice?", message: "The invoice is cancelled and no longer counts as due. Posted payments cannot be voided.", confirmLabel: "Void invoice" })) return
     setBusy(true)
     setError("")
     try {

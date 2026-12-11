@@ -13,6 +13,7 @@ import { downloadInvoicePdf, invoiceForDisplay, styledInvoiceStatus } from "./in
 import type { FinanceCurrency, FinanceLedgerEntry, FinanceModel } from "./finance-utils"
 import { cash, currencyLabel, dataOf, dateGap, dateKey, dateLabel, downloadCsv, financeExpenseCategories, financeInvoiceStatuses, invoiceNumber, monthKey, monthLabel } from "./finance-utils"
 import { deleteCrmRecord } from "./delete-record"
+import { confirmAction } from "./confirm-dialog"
 
 type FinanceTab = "finance-overview" | "invoice" | "payment" | "expense" | "bank" | "reports"
 type PaymentReport = { id: string; amount?: number; date?: string; reference?: string; status?: string; proof?: { id?: string; name?: string } }
@@ -131,7 +132,7 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
     if (next === "Reopen") { setReopen({ invoice, reason: "" }); return }
     const number = invoiceNumber(invoice, model.invoices)
     const message = next === "Paid" ? `Mark ${number} as paid? The full remaining balance is recorded as received in the invoice's receiving bank, and the client sees it as paid.` : next === "Void" ? `Void ${number}? Posted payments cannot be voided.` : `Reopen ${number} as pending?`
-    if (!window.confirm(message)) return
+    if (!await confirmAction({ title: next === "Paid" ? `Mark ${number} as paid?` : next === "Void" ? `Void ${number}?` : `Reopen ${number}?`, message, confirmLabel: next === "Paid" ? "Mark as paid" : next === "Void" ? "Void invoice" : "Reopen", tone: next === "Void" ? "danger" : "default" })) return
     setStatusBusy(invoice.id)
     setError("")
     try {

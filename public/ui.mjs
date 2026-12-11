@@ -716,7 +716,7 @@ function invoiceEditor(r){
   const action=$('#confirm-paid')||$('#report-paid');
 
 
-  if(action)action.onclick=async()=>{if(!confirm(canEdit?'Record the saved outstanding balance of '+money(due)+' as received in the saved invoice bank?':'Report this invoice as paid to Growiz Media?'))return;action.disabled=true;try{await post({id:r.id,version:r.version,action:canEdit?'settleInvoice':'reportPayment'});dialog.close();await load()}catch(e){if(e.status===409)await load().catch(()=>{});form.querySelector('.err').textContent=e.message;action.disabled=false}};
+  if(action)action.onclick=async()=>{const question=canEdit?'Record the saved outstanding balance of '+money(due)+' as received in the saved invoice bank?':'Report this invoice as paid to Growiz Media?';const ok=window.GROWIZ_CONFIRM?await window.GROWIZ_CONFIRM({title:canEdit?'Mark this invoice as received?':'Report this invoice as paid?',message:question,confirmLabel:canEdit?'Mark as received':'Report payment',tone:'default'}):confirm(question);if(!ok)return;action.disabled=true;try{await post({id:r.id,version:r.version,action:canEdit?'settleInvoice':'reportPayment'});dialog.close();await load()}catch(e){if(e.status===409)await load().catch(()=>{});form.querySelector('.err').textContent=e.message;action.disabled=false}};
 
 
  }

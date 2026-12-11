@@ -14,6 +14,7 @@ import { deleteCrmRecord } from "./delete-record"
 import { assignableMembers, canDeleteTask, coAssignees, isOnTask, taskPeopleLabel, taskPeopleNames } from "./task-people"
 import { CoAssigneePicker } from "./task-people-picker"
 import { DataTable, DataTableColumn, DueBadge, EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
+import { confirmAction } from "./confirm-dialog"
 
 type TasksPageProps = {
   state: CrmState
@@ -381,7 +382,7 @@ export function TasksPage({ state, onCreate, onEdit }: TasksPageProps) {
 
   async function deleteSelected() {
     const selected = tasks.filter((task) => selectedTaskIds.includes(task.id) && canDeleteTask(task, state))
-    if (!selected.length || !window.confirm(`Delete ${selected.length} task${selected.length === 1 ? "" : "s"}? Their chat and files are removed too. This cannot be undone.`)) return
+    if (!selected.length || !await confirmAction({ title: `Delete ${selected.length} task${selected.length === 1 ? "" : "s"}?`, message: "Their conversation, files list and time log are removed too. This cannot be undone.", confirmLabel: `Delete ${selected.length} task${selected.length === 1 ? "" : "s"}` })) return
     setError("")
     const results = await Promise.allSettled(selected.map((task) => crmAction({ action: "deleteRecord", id: task.id, version: task.version })))
     const failed = results.filter((result) => result.status === "rejected").length

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { RefreshCw, Link2, Unlink } from "lucide-react"
 import { crmAction, refreshCrm } from "./client-api"
 import type { CrmRecord, CrmState } from "./types"
+import { confirmAction } from "./confirm-dialog"
 
 type MetaAccount = { id: string; name: string; currency: string; status: string }
 type MetaCampaign = { id: string; name: string; status: string; objective: string }
@@ -123,7 +124,7 @@ export function CampaignMetaPanel({ campaign, state, canEdit }: { campaign: CrmR
         {campaign.data.metaError ? <p className="meta-error" role="alert">Last sync failed: {String(campaign.data.metaError)}</p> : null}
         <div className="meta-form-row">
           <button className="button-primary" type="button" disabled={busy} onClick={() => void run({ action: "syncMetaCampaign", id: campaign.id }, "Results updated from Meta.")}><RefreshCw aria-hidden="true" />{busy ? "Syncing…" : "Sync now"}</button>
-          <button className="button-secondary" type="button" disabled={busy} onClick={() => { if (window.confirm("Stop importing from Meta? Imported weekly numbers are removed; your manual snapshots stay.")) void run({ action: "linkMetaCampaign", id: campaign.id, version: campaign.version, metaCampaignId: "" }, "Unlinked from Meta.") }}><Unlink aria-hidden="true" />Unlink</button>
+          <button className="button-secondary" type="button" disabled={busy} onClick={() => void confirmAction({ title: "Stop importing from Meta?", message: "Imported weekly numbers are removed. Your manual snapshots stay.", confirmLabel: "Unlink" }).then((ok) => { if (ok) void run({ action: "linkMetaCampaign", id: campaign.id, version: campaign.version, metaCampaignId: "" }, "Unlinked from Meta.") })}><Unlink aria-hidden="true" />Unlink</button>
         </div>
       </> : <div className="meta-form-row">
         <label>Meta campaign<select value={choice} disabled={busy || options === null} onChange={(event) => setChoice(event.target.value)}>

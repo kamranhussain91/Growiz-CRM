@@ -12,6 +12,7 @@ import { buildNotifications, localDateKey } from "@/components/crm/productivity-
 import type { NotificationItem } from "@/components/crm/productivity-data"
 import { crmAction, prefetchFinanceLedger } from "@/components/crm/client-api"
 import { canSeeCampaigns, isTeamRole } from "@/components/crm/roles"
+import { confirmAction } from "@/components/crm/confirm-dialog"
 
 const tabModules: Record<string, () => Promise<unknown>> = {}
 
@@ -182,6 +183,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
     }
     window.addEventListener("growiz:state", onState)
     window.addEventListener("growiz:route", onRoute)
+    window.GROWIZ_CONFIRM = confirmAction
     window.addEventListener("growiz:locked", onLocked)
     window.addEventListener("growiz:unlocked", onUnlocked)
     window.addEventListener("growiz:error", onError)
@@ -190,7 +192,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v7"
+    script.src = "/ui.mjs?v=crm-workspace-v8"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 

@@ -7,6 +7,7 @@ import { FinanceDialog } from "./finance-dialog"
 import { currencyLabel, dataOf, dateKey } from "./finance-utils"
 import type { FinanceLedgerEntry } from "./finance-utils"
 import type { CrmState } from "./types"
+import { confirmAction } from "./confirm-dialog"
 
 type FinanceBankEntryDialogProps = {
   state: CrmState
@@ -45,7 +46,7 @@ export function FinanceBankEntryDialog({ state, initialBankId = "", entry = null
   }
 
   async function remove() {
-    if (!entry || !window.confirm("Delete this bank entry? The account balance is recalculated without it.")) return
+    if (!entry || !await confirmAction({ title: "Delete this bank entry?", message: "The account balance is recalculated without it. This cannot be undone.", confirmLabel: "Delete entry" })) return
     setBusy(true)
     setError("")
     try {

@@ -1,6 +1,7 @@
 import type { CrmRecord } from "./types"
 import { crmAction, refreshCrm } from "./client-api"
 import { showToast } from "./feedback"
+import { confirmAction } from "./confirm-dialog"
 
 const WARNINGS: Record<string, string> = {
   task: "Its conversation, files list and time log are removed too.",
@@ -14,7 +15,8 @@ const WARNINGS: Record<string, string> = {
 /** Admin-only permanent delete with a confirmation. Returns true when the record was deleted. */
 export async function deleteCrmRecord(record: CrmRecord): Promise<boolean> {
   const kind = record.kind === "client" ? "client" : record.kind
-  if (!window.confirm(`Delete ${kind} "${record.name}" permanently? ${WARNINGS[kind] || ""} This cannot be undone.`)) return false
+  const label = kind === "task" ? "task" : kind
+  if (!await confirmAction({ title: `Delete this ${label}?`, message: `“${record.name}” will be permanently deleted. ${WARNINGS[kind] || ""} This cannot be undone.`, confirmLabel: `Delete ${label}` })) return false
   await crmAction({ action: "deleteRecord", id: record.id, version: record.version })
   await refreshCrm()
   showToast(`${kind[0].toUpperCase()}${kind.slice(1)} deleted.`)

@@ -27,6 +27,7 @@ declare global {
     GROWIZ_CREATE_RECORD?: (kind: string, clientId?: string) => void
     GROWIZ_EDIT_RECORD?: (id: string) => void
     GROWIZ_REFRESH?: () => Promise<void>
+    GROWIZ_CONFIRM?: (options: { title: string; message?: string; confirmLabel?: string; cancelLabel?: string; tone?: "danger" | "default" }) => Promise<boolean>
     GROWIZ_CLIENT_FILTER?: string
     GROWIZ_TASK_TO_OPEN?: string
   }
