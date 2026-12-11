@@ -97,7 +97,6 @@ function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cpl
   onOpen: () => void
 }) {
   const budget = amount(campaign.data.budget)
-  const spend = Number(numbers.spend || 0)
   const creative = creatives.find((item) => recordText(item, "campaign") === campaign.id)
 
   return (
@@ -189,14 +188,9 @@ function CampaignDrawer({ campaign, state, onClose, onEdit, range, onRangeChange
   const linkedCreatives = state.records.filter((record) => record.kind === "creative" && recordText(record, "campaign") === current.id)
   const tasks = state.records.filter((record) => record.kind === "task" && record.client === current.client)
   const snapshots = snapshotList(current)
+  const linkedToMeta = Boolean(current.data.metaCampaignId)
   const sharedClientView = clientView && share
   const tabs = clientView ? ["Overview", "Performance", "Linked creatives"] : ["Overview", "Performance", "Ad details", "Linked creatives", "Tasks", "Notes"]
-  const impressions = amount(current.data.impressions)
-  const clicks = amount(current.data.clicks)
-  const results = amount(current.data.results)
-  const spend = amount(current.data.spend)
-  const budget = amount(current.data.budget)
-  const reach = amount(current.data.reach)
   const labelByMetric: Record<MetricKey, string> = { impressions: "Impressions", clicks: "Clicks", results: "Results", spend: "Spend" }
   const chartData = snapshots.map((snapshot) => ({ week: snapshot.week, value: amount(snapshot[metric]) }))
   const selectedMetricConfig = { value: { label: labelByMetric[metric], color: "var(--chart-1)" } } satisfies ChartConfig
@@ -272,15 +266,15 @@ function CampaignDrawer({ campaign, state, onClose, onEdit, range, onRangeChange
             {clientView && sharedClientView && recordText(current, "notes") ? <section className="campaign-note-card"><h3>Shared campaign notes</h3><p>{recordText(current, "notes")}</p></section> : null}
           </> : null}
           {tab === "Performance" ? <>
-            <div className="campaign-performance-heading"><div><h3>Weekly performance</h3><p>Metric snapshots recorded over time.</p></div><label><span className="sr-only">Metric to chart</span><select aria-label="Metric to chart" value={metric} onChange={(event) => setMetric(event.target.value as MetricKey)}>{metricOptions.filter((value) => value !== "spend" || !clientView || share).map((value) => <option key={value} value={value}>{labelByMetric[value]}</option>)}</select></label></div>
+            <div className="campaign-performance-heading"><div><h3>Weekly performance</h3><p>{linkedToMeta ? "Weekly totals imported from Meta automatically." : "Metric snapshots recorded over time."}</p></div><label><span className="sr-only">Metric to chart</span><select aria-label="Metric to chart" value={metric} onChange={(event) => setMetric(event.target.value as MetricKey)}>{metricOptions.filter((value) => value !== "spend" || !clientView || share).map((value) => <option key={value} value={value}>{labelByMetric[value]}</option>)}</select></label></div>
             {chartData.length ? <ChartContainer config={selectedMetricConfig} className="campaign-performance-chart"><LineChart data={chartData} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="var(--border)" />
               <XAxis dataKey="week" tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(value) => new Date(`${value}T12:00:00`).toLocaleDateString("en", { month: "short", day: "numeric" })} />
               <YAxis tickLine={false} axisLine={false} width={48} />
               <ChartTooltip content={<ChartTooltipContent indicator="line" />} />
               <Line type="monotone" dataKey="value" stroke="var(--color-value)" strokeWidth={2.5} dot={{ fill: "var(--color-value)", r: 3 }} activeDot={{ r: 5 }} />
-            </LineChart></ChartContainer> : <EmptyState title="No weekly snapshots yet" description="Record a weekly snapshot to start the performance trend." />}
-            {canEdit ? <form className="campaign-snapshot-form" onSubmit={(event) => void saveSnapshot(event)}>
+            </LineChart></ChartContainer> : <EmptyState title="No weekly snapshots yet" description={linkedToMeta ? "Weekly numbers appear after the next Meta sync." : "Record a weekly snapshot to start the performance trend."} />}
+            {canEdit && !linkedToMeta ? <form className="campaign-snapshot-form" onSubmit={(event) => void saveSnapshot(event)}>
               <div className="campaign-snapshot-form-heading"><div><h3>Add weekly snapshot</h3><p>Saving a snapshot updates the campaign’s current totals.</p></div><CalendarDays aria-hidden="true" /></div>
               <label>Week of<input type="date" required value={week} onChange={(event) => setWeek(event.target.value)} /></label>
               <div className="campaign-snapshot-fields">

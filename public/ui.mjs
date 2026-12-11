@@ -80,6 +80,16 @@ function go(k){if(k==='creative'||k==='asset')k='creatives-assets';if(financeTab
 
 const reactShell=Boolean(app.closest('.crm-shell'));
 let pendingLoad, activeProfile;
+// Loading the workspace is read-only, so dropped connections and brief server hiccups are retried quietly.
+async function fetchState(url){
+ let lastError;
+ for(const wait of [0,600,1800]){
+  if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+  try{const res=await fetch(url,{cache:'no-store'});if(res.status<500||wait===1800)return res;lastError=Error('The workspace is busy. Retrying…')}
+  catch(error){lastError=Error(navigator.onLine===false?'You are offline. Reconnect to the internet and the workspace will refresh.':'The connection dropped. Check your internet and retry.')}
+ }
+ throw lastError;
+}
 function load(){
  if(pendingLoad)return pendingLoad;
  if(!state&&!reactShell&&!document.body.classList.contains('locked')){
@@ -88,7 +98,7 @@ function load(){
  }
  pendingLoad=(async()=>{
   try{
-   const res=await fetch('/api?route=crm'+(reactShell?'&scope=workspace':''),{cache:'no-store'}),data=await res.json();
+   const res=await fetchState('/api?route=crm'+(reactShell?'&scope=workspace':'')),data=await res.json().catch(()=>({error:'The server sent an unexpected reply. Retry in a moment.'}));
    if(data.passwordRequired){unlockScreen(data.email);return}
    if(res.status===401){location.replace('/login');return}
    if(!res.ok)throw Error(data.error||'Could not load your workspace.');

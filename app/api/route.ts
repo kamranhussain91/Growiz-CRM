@@ -20,7 +20,6 @@ async function handle(request: Request) {
     const query = Object.fromEntries(url.searchParams.entries())
     const headers = Object.fromEntries(request.headers.entries())
 
-    const route = query.route || "crm"
     let body: string | undefined
     if (request.method === "POST") {
       body = await request.text()

@@ -48,6 +48,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
   const [type, setType] = useState("")
   const [dueDate, setDueDate] = useState("")
   const [notes, setNotes] = useState("")
+  const [internalOnly, setInternalOnly] = useState(false)
   const [files, setFiles] = useState<QueuedFile[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
@@ -113,7 +114,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
         if (!clientId) throw new Error("Choose a client.")
         const result = isClient
           ? await crmAction<{ id: string }>({ action: "createClientTask", name: name.trim(), notes: notes.trim(), dueDate })
-          : await crmAction<{ id: string }>({ kind: "task", name: name.trim(), client: clientId, assignee: isTeam ? state.user.email : assignee, ...(isAdmin && assignee && coAssignees.length ? { coAssignees } : {}), data: { status: "Pending", priority: isTeam ? "" : priority, type, dueDate, date: dueDate, notes: notes.trim() } })
+          : await crmAction<{ id: string }>({ kind: "task", name: name.trim(), client: clientId, assignee: isTeam ? state.user.email : assignee, ...(isAdmin && assignee && coAssignees.length ? { coAssignees } : {}), data: { status: "Pending", priority: isTeam ? "" : priority, type, dueDate, date: dueDate, notes: notes.trim(), ...(internalOnly ? { visibility: "internal" } : {}) } })
         if (!result.id) throw new Error("The task could not be created.")
         taskId = result.id
         setCreatedId(taskId)
@@ -155,10 +156,11 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
         <label className={styles.fieldLabel}>Due date<input type="date" value={dueDate} disabled={Boolean(createdId)} onChange={(event) => setDueDate(event.target.value)} /></label>
         <label className={styles.fieldLabel}>Description<textarea rows={4} maxLength={4000} value={notes} disabled={Boolean(createdId)} onChange={(event) => setNotes(event.target.value)} placeholder={isClient ? "Describe what you need, sizes, text, deadline…" : "Brief, deliverables and links"} /></label>
 
+        {!isClient ? <label className="task-internal-toggle"><input type="checkbox" checked={internalOnly} disabled={Boolean(createdId)} onChange={(event) => setInternalOnly(event.target.checked)} /><span><strong>Internal only</strong><small>Hidden from the client portal, its files and client emails.</small></span></label> : null}
         <fieldset className="task-create-files">
           <legend>Attachments</legend>
           <label className="button-secondary attach-control"><Paperclip aria-hidden="true" /> Add files<input type="file" multiple accept={ACCEPTED_FILES} disabled={saving} onChange={(event) => { addFiles(event.target.files); event.currentTarget.value = "" }} /></label>
-          <small>Images, videos (MP4/WebM), PDF or text · up to 50 MB each · {MAX_FILES} files max. Files are shared with everyone on the task, admins and the client.</small>
+          <small>Images, videos (MP4/WebM), PDF or text · up to 50 MB each · {MAX_FILES} files max. Files are shared with everyone on the task, admins{internalOnly ? "" : " and the client"}.</small>
           {files.length ? <ul className="task-create-file-list">{files.map((item) => <li key={item.key}>
             <FileText aria-hidden="true" />
             <span><strong>{item.file.name}</strong><small>{fileSize(item.file.size)}{item.done ? " · uploaded" : item.error ? ` · ${item.error}` : uploading && item.progress ? ` · ${Math.round(item.progress)}%` : ""}</small></span>

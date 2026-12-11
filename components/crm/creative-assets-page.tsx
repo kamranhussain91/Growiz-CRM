@@ -27,7 +27,6 @@ const defaultFolders: FolderEntry[] = [
   { name: "Videos", kind: "video", description: "Video assets and edits" },
   { name: "Documents", kind: "document", description: "Briefs, PDFs, and reference files" },
 ]
-const assetStatuses = ["Draft", "In review", "Approved", "Changes requested", "Active", "Archived"]
 const tabs = ["All", "Creatives", "Business assets", "Pending approval"] as const
 
 type AssetTab = (typeof tabs)[number]

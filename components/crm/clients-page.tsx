@@ -13,7 +13,7 @@ import { DataTable, DataTableColumn, EmptyState, PageHeader, StatCard, StatusBad
 import { crmAction, openTask, refreshCrm } from "./client-api"
 import { uploadGrowizFile } from "./file-upload"
 import { MeetingsPanel } from "./meetings"
-import { daysFromToday, formatCrmDateTime, localDateKey } from "./productivity-data"
+import { daysFromToday, localDateKey } from "./productivity-data"
 import { showToast } from "./feedback"
 import { FinanceDialog } from "./finance-dialog"
 import { GrowizLoading } from "./loading"

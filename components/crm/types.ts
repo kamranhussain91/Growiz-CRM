@@ -30,6 +30,7 @@ export type CrmMember = {
   display_name?: string | null
   last_active?: number
   pendingInvite?: boolean | number
+  hasPassword?: boolean | number
 }
 
 export type CrmMeetingAction = { id: string; title: string; dueDate?: string; assignee?: string; taskId?: string }

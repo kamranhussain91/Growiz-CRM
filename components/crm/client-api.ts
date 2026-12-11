@@ -40,12 +40,17 @@ export class CrmActionError extends Error {
 }
 
 export async function crmAction<T extends CrmActionResult = CrmActionResult>(payload: Record<string, unknown>): Promise<T> {
-  const response = await fetch("/api?route=crm", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  })
-  const result = await response.json() as T & { error?: string }
+  let response: Response
+  try {
+    response = await fetch("/api?route=crm", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+  } catch {
+    throw new CrmActionError(typeof navigator !== "undefined" && navigator.onLine === false ? "You are offline. Reconnect to the internet, then save again." : "The connection dropped before the change reached the server. Check your internet and try again.", 0)
+  }
+  const result = await response.json().catch(() => ({ error: response.status >= 500 ? "The server is busy. Wait a moment and try again." : "The server sent an unexpected reply. Try again." })) as T & { error?: string }
   if (!response.ok) throw new CrmActionError(result.error || "The change could not be saved.", response.status)
   return result
 }

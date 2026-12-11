@@ -2776,3 +2776,35 @@ html:has(.login-page) { background: #F7F6FB; }
 .campaign-breakdown-metrics { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
 .campaign-breakdown-metrics dd { white-space: nowrap; }
 .campaign-breakdown-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+/* Internal-only tasks (hidden from the client portal). */
+.task-internal-badge { display: inline-flex; align-items: center; border: 1px solid color-mix(in srgb, #7F5AFF 35%, transparent); border-radius: 999px; background: color-mix(in srgb, #7F5AFF 10%, transparent); color: #5B3FD1; padding: 1px 8px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.task-visibility-field { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.task-visibility-field .button-secondary { min-height: 28px; padding: 0 10px; font-size: 12px; }
+.task-internal-toggle { display: flex; align-items: flex-start; gap: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; cursor: pointer; }
+.task-internal-toggle input { margin-top: 3px; accent-color: #7F5AFF; }
+.task-internal-toggle span { display: grid; gap: 2px; }
+.task-internal-toggle small { color: var(--muted-foreground); font-size: 12px; }
+
+/* Connection status */
+.offline-banner { position: sticky; top: 0; z-index: 60; margin: 0; padding: 9px 16px; background: #FFF4E5; color: #7A4A00; border-bottom: 1px solid #F3D19C; font-size: 13px; font-weight: 500; text-align: center; }
+:root.dark .offline-banner, .dark .offline-banner { background: #3A2A10; color: #FFD9A0; border-color: #5C4218; }
+
+/* Phones: campaign result tiles get room for full numbers and labels instead of "PKR …". */
+@media (max-width: 560px) {
+  .metric-tiles.is-drawer, .metric-tiles.is-drawer:has(> :nth-child(12)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .campaign-breakdown-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ads-manager-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 420px) {
+  .metric-tiles.is-card, .campaign-work-grid.is-list .metric-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.task-card-meta > span:not([class]) { color: var(--muted-foreground); font-size: 12px; }
+@media (max-width: 700px) {
+  .workflow-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workflow-filters .filter-search { grid-column: 1 / -1; }
+  .workflow-filters .filter-select, .workflow-filters .filter-select select, .workflow-filters > select { width: 100%; min-width: 0; }
+}
+/* Task drawer: the status row and stepper keep their height instead of being squeezed under the badges. */
+.task-drawer > .entity-drawer-header, .task-drawer > .entity-drawer-status, .task-drawer > .task-status-stepper { flex-shrink: 0; }
+.task-visibility-field > .button-secondary { min-height: 28px; padding: 0 10px; font-size: 12px; font-weight: 500; }

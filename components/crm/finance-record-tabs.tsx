@@ -11,7 +11,7 @@ import { EmptyState, StatusBadge } from "./design-system"
 import type { BillingParty, CrmRecord } from "./types"
 import { downloadInvoicePdf, invoiceForDisplay, styledInvoiceStatus } from "./invoice-data"
 import type { FinanceCurrency, FinanceLedgerEntry, FinanceModel } from "./finance-utils"
-import { cash, currencyLabel, dataOf, dateGap, dateKey, dateLabel, downloadCsv, financeExpenseCategories, financeInvoiceStatuses, invoiceNumber, monthKey, monthLabel } from "./finance-utils"
+import { cash, dataOf, dateGap, dateKey, dateLabel, downloadCsv, financeExpenseCategories, financeInvoiceStatuses, invoiceNumber, monthKey, monthLabel } from "./finance-utils"
 import { deleteCrmRecord } from "./delete-record"
 import { confirmAction } from "./confirm-dialog"
 
@@ -20,6 +20,7 @@ type PaymentReport = { id: string; amount?: number; date?: string; reference?: s
 
 declare global {
   interface Window {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- jsPDF is loaded at runtime without its types
     jspdf?: { jsPDF: new (options?: Record<string, unknown>) => any }
   }
 }

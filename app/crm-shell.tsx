@@ -1,5 +1,6 @@
 "use client"
 
+import { OfflineBanner, useLiveRefresh } from "@/components/crm/live-refresh"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle } from "lucide-react"
 import { GrowizLoading } from "@/components/crm/loading"
@@ -17,6 +18,7 @@ import { useMetaAutoSync } from "@/components/crm/meta-auto-sync"
 
 const tabModules: Record<string, () => Promise<unknown>> = {}
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- lazily loaded pages each take their own props
 function lazyTab<T extends React.ComponentType<any>>(route: string, load: () => Promise<{ default: T }>) {
   let chunk: ReturnType<typeof load> | undefined
   const preload = () => (chunk ??= load().catch((error) => { chunk = undefined; throw error }))
@@ -99,6 +101,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   const [route, setRoute] = useState("overview")
   const [error, setError] = useState("")
   const [locked, setLocked] = useState(false)
+  const offline = useLiveRefresh(crm, locked)
   const [taskDialogClient, setTaskDialogClient] = useState<string | null>(null)
   const [dark, setDark] = useState(false)
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>("system")
@@ -195,7 +198,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v8"
+    script.src = "/ui.mjs?v=crm-workspace-v9"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 
@@ -339,6 +342,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
           onConfirmPayment={confirmPaymentNotice}
           onSignOut={signOut}
         /> : !locked ? <header className="topbar workspace-header-placeholder" aria-hidden="true"><span>Growiz Media</span></header> : null}
+        <OfflineBanner offline={offline} />
         <main className="main-content" id="main-content" aria-busy={!crm && !error && !locked}>
           {error && !crm && !locked ? <section className="load-error" role="alert"><AlertTriangle aria-hidden="true" /><h1>Workspace unavailable</h1><p>{error}</p><div className="page-header-actions"><button className="button-secondary" type="button" onClick={() => { setError(""); void window.GROWIZ_REFRESH?.() }}>Retry</button><a href="/login">Return to sign in</a></div></section> : null}
           {!crm && !error && !locked ? <GrowizLoading kind="workspace" /> : null}

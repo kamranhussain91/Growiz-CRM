@@ -34,12 +34,22 @@ function generatedPassword() {
   return `${Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("")}7`
 }
 
+const CURRENT_ROLES = ["owner", "admin", "client", "team", "marketer", "designer", "video_editor"]
+function retiredRole(role: string) {
+  return !CURRENT_ROLES.includes(role)
+}
+
 function draftRole(role: string): MemberDraft["role"] {
   return role === "admin" || role === "client" || role === "marketer" || role === "designer" || role === "video_editor" ? role : "team"
 }
 
+function needsPassword(member: CrmMember) {
+  return member.role !== "owner" && isActive(member) && member.hasPassword !== undefined && !Number(member.hasPassword)
+}
+
 function memberStatus(member: CrmMember) {
   if (isPending(member)) return "Invite pending"
+  if (needsPassword(member)) return "No password yet"
   return isActive(member) ? "Active" : "Disabled"
 }
 
@@ -192,11 +202,11 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
         <thead><tr><th scope="col">Member</th><th scope="col">Role</th><th scope="col">Assigned clients</th><th scope="col">Status</th><th scope="col">Last active</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
         <tbody>{memberRows.map((member) => <tr key={member.email}>
           <td><div className={styles.memberIdentity}><span className={styles.memberAvatar} aria-hidden="true">{initials(memberName(member))}</span><span><strong>{memberName(member)}</strong><small>{member.email}</small></span></div></td>
-          <td><StatusBadge status={member.role === "team" ? "Team" : roleLabel(member.role)} /></td>
+          <td><StatusBadge status={member.role === "team" ? "Team" : retiredRole(member.role) ? "Role retired" : roleLabel(member.role)} />{retiredRole(member.role) ? <small className={styles.helperText}>Open Manage to pick a current role.</small> : null}</td>
           <td className={styles.assignedClients}>{member.role === "client" ? clients.find((client) => client.id === member.client)?.name || "No client assigned" : isTeamRole(member.role) ? assignedClientsFor(member.email) || "No clients assigned" : "All workspace clients"}</td>
           <td><span className={`${styles.memberState} ${isPending(member) ? styles.pendingState : isActive(member) ? styles.activeState : styles.disabledState}`}><span aria-hidden="true" />{memberStatus(member)}</span></td>
           <td className={styles.lastActive}>{member.last_active ? formatCrmDateTime(Number(member.last_active)) : "Never signed in"}</td>
-          <td><button className="button-secondary" type="button" disabled={member.role === "owner"} onClick={() => isPending(member) ? openInviteAgain(member) : openEdit(member)}>{isActive(member) ? "Manage" : isPending(member) ? "Resend invite" : "Enable"}</button></td>
+          <td><button className="button-secondary" type="button" disabled={member.role === "owner"} onClick={() => isPending(member) ? openInviteAgain(member) : openEdit(member)}>{needsPassword(member) ? "Set password" : isActive(member) ? "Manage" : isPending(member) ? "Resend invite" : "Enable"}</button></td>
         </tr>)}</tbody>
       </table></div> : <EmptyState title={state.members.length ? "No members match these filters" : "No workspace members yet"} description={state.members.length ? "Try another search term or clear the role and status filters." : "Invite a teammate or grant access to start collaborating."} action={!state.members.length ? <button className="button-primary" type="button" onClick={() => openNew(true)}><Plus aria-hidden="true" /> Invite a member</button> : undefined} />}
     </section>
@@ -211,6 +221,7 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
         </div> : <form className={styles.modalBody} onSubmit={(event) => void submitDraft(event)}>
           {error ? <div className={styles.formError} role="alert"><span>{error}</span><button className="button-secondary" type="button" disabled={saving} onClick={() => void submitDraft()}>Retry</button></div> : null}
           <div className={styles.formGrid}><label className={styles.fieldLabel}>Email address<input type="email" required maxLength={254} autoComplete="email" value={draft.email} disabled={Boolean(editingEmail)} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></label><label className={styles.fieldLabel}>Display name<input type="text" maxLength={100} autoComplete="name" value={draft.display_name} onChange={(event) => setDraft({ ...draft, display_name: event.target.value })} placeholder="e.g. Maya Chen" /></label></div>
+          {editingEmail && retiredRole(state.members.find((member) => member.email === editingEmail)?.role || "") ? <p className={styles.helperText}>This person has a retired role and currently sees nothing. Choose a current role and save to restore their access.</p> : null}
           <label className={styles.fieldLabel}>Role<select value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as MemberDraft["role"], client: "", clients: [] })}><option value="team">Team member</option><option value="marketer">Marketer</option><option value="designer">Designer</option><option value="video_editor">Video editor</option><option value="client">Client</option>{canInviteAdmin ? <option value="admin">Admin</option> : null}</select></label>
           {draft.role === "client" ? <label className={styles.fieldLabel}>Client account<select required value={draft.client} onChange={(event) => setDraft({ ...draft, client: event.target.value })}><option value="">Choose a client</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label> : null}
           {isTeamRole(draft.role) ? <fieldset className={styles.assignmentFieldset}><legend>{draft.role === "team" ? "Assigned clients" : "Dedicated clients"}</legend><p>{draft.role === "designer" || draft.role === "video_editor" ? `${roleLabel(draft.role)}s see tasks, creatives and files for these clients only. No campaigns, ad budgets, client contact details, invoices or payments.` : draft.role === "marketer" ? "Marketers see and manage campaigns, tasks and creatives for these clients only. No invoices or payments." : "Team members see tasks, campaigns and creatives for these clients only. No invoices or payments."}</p>{clients.length ? <div className={styles.assignmentList}>{clients.map((client) => <label key={client.id}><input type="checkbox" checked={draft.clients.includes(client.id)} disabled={saving} onChange={(event) => setDraft({ ...draft, clients: event.target.checked ? [...new Set([...draft.clients, client.id])] : draft.clients.filter((id) => id !== client.id) })} /><span>{client.name}</span></label>)}</div> : <p>No client accounts are available yet.</p>}</fieldset> : null}
