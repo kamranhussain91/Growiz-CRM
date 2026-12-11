@@ -1,5 +1,6 @@
 "use client"
 
+import { isOnTask } from "./task-people"
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ArrowRight, CalendarDays, CircleAlert } from "lucide-react"
 import type { CashPoint } from "./overview-charts"
@@ -212,9 +213,9 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
   const taskDone = tasks.filter(isComplete).length
   const completionRate = tasks.length ? Math.round(taskDone / tasks.length * 100) : 0
   // Delivery roles always appear; admins appear when they have tasks assigned to them.
-  const teamMembers = state.members.filter((member) => member.active !== false && member.active !== 0 && (isTeamRole(member.role) || (isAdminRole(member.role) && tasks.some((task) => task.assignee === member.email))))
+  const teamMembers = state.members.filter((member) => member.active !== false && member.active !== 0 && (isTeamRole(member.role) || (isAdminRole(member.role) && tasks.some((task) => isOnTask(task, member.email)))))
   const workload = teamMembers.map((member) => {
-    const assigned = tasks.filter((task) => task.assignee === member.email)
+    const assigned = tasks.filter((task) => isOnTask(task, member.email))
     const overdue = assigned.filter(isOverdueTask).length
     const completed = assigned.filter(isComplete).length
     const inReview = assigned.filter((task) => rowStatus(task).toLowerCase() === "in review").length
@@ -338,7 +339,7 @@ function TeamOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }:
   weekEnd.setDate(weekEnd.getDate() + 6)
   const [requestOpen, setRequestOpen] = useState(false)
   const weekFrom = isoDate(weekStart), weekTo = isoDate(weekEnd)
-  const mine = tasks.filter((record) => record.assignee === state.user.email)
+  const mine = tasks.filter((record) => isOnTask(record, state.user.email))
   const myCompletedWeek = mine.filter((record) => { const done = recordText(record, "completedOn"); return done >= weekFrom && done <= weekTo }).length
   const myMinutesWeek = tasks.reduce((sum, record) => sum + (Array.isArray(record.data.timeLogs) ? (record.data.timeLogs as Array<{ mine?: boolean; minutes?: number; date?: string }>).filter((entry) => entry.mine && String(entry.date) >= weekFrom && String(entry.date) <= weekTo).reduce((total, entry) => total + Number(entry.minutes || 0), 0) : 0), 0)
   const myOpen = mine.filter((record) => !isComplete(record)).length

@@ -8,6 +8,7 @@ import { crmAction, refreshCrm } from "./client-api"
 import { uploadGrowizFile } from "./file-upload"
 import { showToast } from "./feedback"
 import { assigneeLabel, isAdminRole, isTeamRole } from "./roles"
+import { CoAssigneePicker } from "./task-people-picker"
 import styles from "./productivity.module.css"
 
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"]
@@ -25,7 +26,7 @@ function fileSize(bytes: number) {
 
 /**
  * Create a task with file attachments.
- * Admins choose the client, assignee, priority. Files are always shared with the assignee, admins and the task's client.
+ * Admins choose the client, assignee, priority. Files are always shared with everyone on the task, admins and the task's client.
  * Clients create a request for their own business; it starts unassigned and the files are client-visible.
  */
 export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreated }: {
@@ -42,6 +43,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
   const [name, setName] = useState("")
   const [clientId, setClientId] = useState(isClient ? state.user.client || "" : initialClientId)
   const [assignee, setAssignee] = useState("")
+  const [coAssignees, setCoAssignees] = useState<string[]>([])
   const [priority, setPriority] = useState("")
   const [type, setType] = useState("")
   const [dueDate, setDueDate] = useState("")
@@ -61,6 +63,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
 
   useEffect(() => {
     if (assignee && !assignees.some((member) => member.email === assignee)) setAssignee("")
+    setCoAssignees((current) => current.filter((email) => email !== assignee && assignees.some((member) => member.email === email)))
   }, [assignee, assignees])
 
   useEffect(() => {
@@ -110,7 +113,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
         if (!clientId) throw new Error("Choose a client.")
         const result = isClient
           ? await crmAction<{ id: string }>({ action: "createClientTask", name: name.trim(), notes: notes.trim(), dueDate })
-          : await crmAction<{ id: string }>({ kind: "task", name: name.trim(), client: clientId, assignee: isTeam ? state.user.email : assignee, data: { status: "Pending", priority: isTeam ? "" : priority, type, dueDate, date: dueDate, notes: notes.trim() } })
+          : await crmAction<{ id: string }>({ kind: "task", name: name.trim(), client: clientId, assignee: isTeam ? state.user.email : assignee, ...(isAdmin && assignee && coAssignees.length ? { coAssignees } : {}), data: { status: "Pending", priority: isTeam ? "" : priority, type, dueDate, date: dueDate, notes: notes.trim() } })
         if (!result.id) throw new Error("The task could not be created.")
         taskId = result.id
         setCreatedId(taskId)
@@ -148,13 +151,14 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
           <label className={styles.fieldLabel}>Priority<select value={priority} disabled={Boolean(createdId)} onChange={(event) => setPriority(event.target.value)}><option value="">Normal</option>{PRIORITIES.map((item) => <option key={item}>{item}</option>)}</select></label>
           <label className={styles.fieldLabel}>Task type<select value={type} disabled={Boolean(createdId)} onChange={(event) => setType(event.target.value)}><option value="">General</option>{TASK_TYPES.map((item) => <option key={item}>{item}</option>)}</select></label>
         </div> : null}
+        {isAdmin && assignee ? <div className={styles.fieldLabel}><span>Also working on this <span className="co-assignee-optional">(optional)</span></span><CoAssigneePicker options={assignees} lead={assignee} value={coAssignees} disabled={Boolean(createdId)} onChange={setCoAssignees} /><small>Everyone ticked sees this task, its files and chat, and can log time and submit it for review.</small></div> : null}
         <label className={styles.fieldLabel}>Due date<input type="date" value={dueDate} disabled={Boolean(createdId)} onChange={(event) => setDueDate(event.target.value)} /></label>
         <label className={styles.fieldLabel}>Description<textarea rows={4} maxLength={4000} value={notes} disabled={Boolean(createdId)} onChange={(event) => setNotes(event.target.value)} placeholder={isClient ? "Describe what you need, sizes, text, deadline…" : "Brief, deliverables and links"} /></label>
 
         <fieldset className="task-create-files">
           <legend>Attachments</legend>
           <label className="button-secondary attach-control"><Paperclip aria-hidden="true" /> Add files<input type="file" multiple accept={ACCEPTED_FILES} disabled={saving} onChange={(event) => { addFiles(event.target.files); event.currentTarget.value = "" }} /></label>
-          <small>Images, videos (MP4/WebM), PDF or text · up to 50 MB each · {MAX_FILES} files max. Files are shared with the assignee, admins and the client.</small>
+          <small>Images, videos (MP4/WebM), PDF or text · up to 50 MB each · {MAX_FILES} files max. Files are shared with everyone on the task, admins and the client.</small>
           {files.length ? <ul className="task-create-file-list">{files.map((item) => <li key={item.key}>
             <FileText aria-hidden="true" />
             <span><strong>{item.file.name}</strong><small>{fileSize(item.file.size)}{item.done ? " · uploaded" : item.error ? ` · ${item.error}` : uploading && item.progress ? ` · ${Math.round(item.progress)}%` : ""}</small></span>

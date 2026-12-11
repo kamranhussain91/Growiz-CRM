@@ -1,3 +1,4 @@
+import { isOnTask } from "./task-people"
 import type { CrmNotificationMessage, CrmRecord, CrmState } from "./types"
 import { isAdminRole, isTeamRole } from "./roles"
 
@@ -121,8 +122,8 @@ export function buildNotifications(state: CrmState): NotificationItem[] {
     if (record.kind === "task" && !isComplete(record)) {
       const due = dueDate(record)
       const offset = due ? dayDifference(due) : null
-      if (preferences.taskAssigned !== false && (isTeamRole(state.user.role) || isAdminRole(state.user.role)) && record.assignee === state.user.email) {
-        const id = `task-assigned:${record.id}:${record.assignee}`
+      if (preferences.taskAssigned !== false && (isTeamRole(state.user.role) || isAdminRole(state.user.role)) && isOnTask(record, state.user.email)) {
+        const id = `task-assigned:${record.id}:${state.user.email}`
         push(id, record, "Task assigned", `${clientName} · ${record.name}`, changedAt)
       }
       if (preferences.dueTomorrow !== false && offset === 1) {
@@ -144,8 +145,8 @@ export function buildNotifications(state: CrmState): NotificationItem[] {
       if (admin && status === "in review") push(`task-review:${record.id}:${record.version || 1}`, record, "Ready for your approval", `${clientName} · ${record.name}${record.workerName ? ` · ${record.workerName}` : ""}`, lastChange)
       if (admin && !record.assignee && record.data.requestedByRole === "client" && status !== "complete") push(`task-request:${record.id}`, record, "New client request", `${clientName} · ${record.name}`, lastChange)
       if (admin && !record.assignee && record.data.unassignedReason && status !== "complete") push(`task-released:${record.id}:${record.data.unassignedAt}`, record, "Task needs a new owner", `${clientName} · ${record.name} · ${String(record.data.unassignedReason)}`, notificationTime(record.data.unassignedAt || lastChange))
-      if (status === "complete" && record.data.approvedBy && (admin || record.assignee === state.user.email)) push(`task-approved:${record.id}:${record.data.approvedAt}`, record, "Work approved", `${clientName} · ${record.name} · by ${String(record.data.approvedBy)}`, notificationTime(record.data.approvedAt || lastChange))
-      if (preferences.changeRequested !== false && status === "in progress" && record.data.changeReason && (admin || record.assignee === state.user.email)) push(`task-changes:${record.id}:${record.version || 1}`, record, "Changes requested", `${clientName} · ${record.name} · ${String(record.data.changeReason).slice(0, 80)}`, lastChange)
+      if (status === "complete" && record.data.approvedBy && (admin || isOnTask(record, state.user.email))) push(`task-approved:${record.id}:${record.data.approvedAt}`, record, "Work approved", `${clientName} · ${record.name} · by ${String(record.data.approvedBy)}`, notificationTime(record.data.approvedAt || lastChange))
+      if (preferences.changeRequested !== false && status === "in progress" && record.data.changeReason && (admin || isOnTask(record, state.user.email))) push(`task-changes:${record.id}:${record.version || 1}`, record, "Changes requested", `${clientName} · ${record.name} · ${String(record.data.changeReason).slice(0, 80)}`, lastChange)
     }
     if (record.kind === "creative" && status === "in review" && preferences.creativeReview !== false) {
       push(`creative-review:${record.id}:${record.version || 1}`, record, "Creative ready for review", `${clientName} · ${record.name}`, changedAt)

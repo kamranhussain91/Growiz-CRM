@@ -2494,3 +2494,40 @@ html:has(.login-page) { background: #F7F6FB; }
 .meta-client-synced { margin: 8px 0 0; color: var(--muted-foreground); font-size: 12px; }
 .meta-sync-chip { display: inline-block; margin-left: 8px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 10%, var(--card)); padding: 1px 8px; color: var(--accent-foreground); font-size: 11px; font-weight: 600; vertical-align: 1px; }
 .meta-sync-chip.is-error { background: color-mix(in srgb, #dc2626 10%, var(--card)); color: color-mix(in srgb, #dc2626 85%, var(--foreground)); }
+
+/* Tasks: multiple assignees + delete */
+.co-assignee-picker { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.co-assignee-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; border: 1px solid var(--border); border-radius: 999px; background: var(--card); padding: 0 11px 0 7px; color: var(--foreground); font-size: 12.5px; font-weight: 550; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+.co-assignee-chip small { color: var(--muted-foreground); font-size: 11px; font-weight: 500; }
+.co-assignee-chip:hover:not(:disabled) { border-color: color-mix(in srgb, var(--primary) 45%, var(--border)); }
+.co-assignee-chip.is-on { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 9%, var(--card)); color: var(--accent-foreground); }
+.co-assignee-chip:disabled { opacity: .6; cursor: default; }
+.co-assignee-check { display: grid; place-items: center; width: 16px; height: 16px; border: 1.5px solid var(--border); border-radius: 50%; }
+.co-assignee-chip.is-on .co-assignee-check { border-color: var(--primary); background: var(--primary); color: var(--primary-foreground); }
+.co-assignee-check svg { width: 11px; height: 11px; stroke-width: 3; }
+.co-assignee-empty { margin: 6px 0 0; color: var(--muted-foreground); font-size: 12.5px; font-weight: 400; }
+.co-assignee-optional { color: var(--muted-foreground); font-weight: 400; }
+.task-card-people { display: inline-flex; align-items: center; }
+.task-card-person { display: inline-grid; place-items: center; min-width: 22px; height: 22px; margin-left: -5px; border: 2px solid var(--card); border-radius: 999px; background: color-mix(in srgb, var(--primary) 14%, var(--card)); padding: 0 4px; color: var(--accent-foreground); font-size: 10px; font-weight: 700; }
+.task-card-person:first-child { margin-left: 0; }
+.task-card-person.is-more { background: var(--muted); color: var(--muted-foreground); }
+.task-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.task-card-delete { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--muted-foreground); cursor: pointer; opacity: .55; transition: opacity .15s ease, color .15s ease, background .15s ease; }
+.task-card-delete svg { width: 15px; height: 15px; }
+.task-card:hover .task-card-delete, .task-card-delete:focus-visible { opacity: 1; }
+.task-card-delete:hover { border-color: color-mix(in srgb, #dc2626 25%, transparent); background: color-mix(in srgb, #dc2626 8%, var(--card)); color: #dc2626; }
+.task-bulk-bar .bulk-delete, .task-admin-actions .finance-danger-button { display: inline-flex; align-items: center; gap: 5px; }
+.task-bulk-bar .bulk-delete svg, .task-admin-actions .finance-danger-button svg { width: 14px; height: 14px; }
+.task-people-field dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.task-people-names { display: flex; flex-wrap: wrap; gap: 5px; }
+.task-people-names > span { border-radius: 999px; background: var(--muted); padding: 2px 9px; font-size: 12.5px; }
+.task-people-names > span.is-lead { background: color-mix(in srgb, var(--primary) 10%, var(--card)); color: var(--accent-foreground); font-weight: 600; }
+.task-people-names small { color: var(--muted-foreground); font-weight: 500; }
+.task-people-edit { border: 0; background: none; padding: 0; color: var(--accent-foreground); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.task-people-edit:hover { text-decoration: underline; }
+.task-people-editor { display: grid; gap: 8px; width: 100%; }
+.task-people-editor label { display: grid; gap: 4px; color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
+.task-people-editor select { min-height: 34px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); padding: 0 8px; color: var(--foreground); }
+.task-people-editor-label { color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
+.task-people-editor-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.task-details-fields .task-people-field { grid-column: 1 / -1; }
