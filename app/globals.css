@@ -2723,3 +2723,12 @@ html:has(.login-page) { background: #F7F6FB; }
   .campaign-work-grid.is-list .metric-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .metric-tiles.is-card .metric-tile strong { font-size: 13px; } .metric-tiles.is-card .metric-tile { padding: 7px 8px; }
+.campaign-toolbar { margin-bottom: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 12px 14px; }
+.campaign-toolbar .campaign-filter-row { margin: 0; }
+.campaign-toolbar .campaign-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.campaign-toolbar .campaign-filter-row .filter-search { flex: 1 1 240px; min-width: 200px; }
+.campaign-toolbar .campaign-filter-row .filter-select { flex: 0 1 170px; min-width: 140px; }
+.campaign-toolbar .campaign-filter-row .filter-select select { width: 100%; }
+.campaign-toolbar .campaign-filter-row .date-range-control { flex: 0 0 auto; }
+.campaigns-page .campaign-stat-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+@media (max-width: 760px) { .campaign-toolbar .campaign-filter-row .filter-select { flex: 1 1 140px; } }

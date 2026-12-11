@@ -425,7 +425,7 @@ export function campaignNumbers(campaign: CrmRecord, live: ReportRow | undefined
     cpc: clicks ? Math.round(spend / clicks * 100) / 100 : 0,
     cpm: impressions ? Math.round(spend / impressions * 100000) / 100 : 0,
     frequency: reach ? Math.round(impressions / reach * 100) / 100 : 0,
-    costPerResult: results ? Math.round(spend / results * 100) / 100 : 0,
+    costPerResult: results ? Math.round((String(campaign.data.resultType) === "Reach" ? spend / results * 1000 : spend / results) * 100) / 100 : 0,
     leads: n("leads"), messages: n("messages"), purchases: n("purchases"),
   }
 }

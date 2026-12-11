@@ -117,6 +117,19 @@ function CampaignCard({ campaign, clientName, creatives, clientView, onOpen, cpl
   )
 }
 
+/** What "results" means for each campaign goal (matches Meta's Results column). */
+const GOAL_LABELS: Record<string, { name: string; short: string; cost: string; costShort: string }> = {
+  Leads: { name: "Leads", short: "Leads", cost: "Cost per lead", costShort: "Cost/lead" },
+  "Messaging conversations": { name: "Conversations", short: "Conversations", cost: "Cost per conversation", costShort: "Cost/conv." },
+  Purchases: { name: "Purchases", short: "Purchases", cost: "Cost per purchase", costShort: "Cost/sale" },
+  "Link clicks": { name: "Link clicks (result)", short: "Clicks", cost: "Cost per click", costShort: "Cost/click" },
+  "Landing page views": { name: "Landing page views", short: "Page views", cost: "Cost per page view", costShort: "Cost/view" },
+  Reach: { name: "People reached", short: "Reached", cost: "Cost per 1,000 reached", costShort: "Per 1K reach" },
+  "Video plays": { name: "Video plays", short: "Plays", cost: "Cost per play", costShort: "Cost/play" },
+  "Post engagement": { name: "Post engagement", short: "Engagement", cost: "Cost per engagement", costShort: "Cost/eng." },
+  "": { name: "Results", short: "Results", cost: "Cost per result", costShort: "Cost/result" },
+}
+
 const TILE_KEYS: AdsMetricKey[] = ["results", "costPerResult", "spend", "impressions", "reach", "linkClicks", "ctr", "cpc"]
 const CLIENT_TILE_KEYS: AdsMetricKey[] = ["results", "impressions", "reach", "linkClicks", "ctr", "frequency"]
 
@@ -137,13 +150,15 @@ function MetricTiles({ numbers, showMoney, cplTarget = 0, size = "card", currenc
     {keys.map((key) => {
       const column = COLUMNS.find((item) => item.key === key)!
       const value = Number(numbers[key] || 0)
-      const tone = key === "costPerResult" && cplTarget && value ? (value <= cplTarget ? "is-good" : "is-bad") : ""
-      const resultName = numbers.resultType === "Messaging conversations" ? (size === "card" ? "Messages" : "Conversations") : numbers.resultType || "Results"
-      const label = key === "results" ? resultName : key === "costPerResult" ? (size === "card" ? (numbers.resultType === "Leads" ? "Cost/lead" : numbers.resultType === "Messaging conversations" ? "Cost/msg" : "Cost/result") : numbers.resultType === "Leads" ? "Cost per lead" : numbers.resultType === "Messaging conversations" ? "Cost per conversation" : "Cost per result") : size === "card" ? SHORT[key] || column.label : column.label
+      // The client's cost-per-lead target applies to lead and conversation campaigns only.
+      const targetApplies = numbers.resultType === "Leads" || numbers.resultType === "Messaging conversations"
+      const tone = key === "costPerResult" && cplTarget && targetApplies && value ? (value <= cplTarget ? "is-good" : "is-bad") : ""
+      const goal = GOAL_LABELS[String(numbers.resultType || "")] || GOAL_LABELS[""]
+      const label = key === "results" ? (size === "card" ? goal.short : goal.name) : key === "costPerResult" ? (size === "card" ? goal.costShort : goal.cost) : size === "card" ? SHORT[key] || column.label : column.label
       return <div key={key} title={`${column.label}: ${fullFormat(column, value)}`} className={`metric-tile ${key === "results" ? "is-primary" : ""} ${tone}`}>
         <span>{label}</span>
         <strong>{format(column, value)}</strong>
-        {key === "costPerResult" && cplTarget ? <small>Target {format(column, cplTarget)}</small> : null}
+        {key === "costPerResult" && cplTarget && targetApplies ? <small>Target {format(column, cplTarget)}</small> : null}
       </div>
     })}
   </div>
@@ -319,7 +334,8 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
   const [view, setView] = useState<"grid" | "list">("grid")
   const [selectedId, setSelectedId] = useState("")
   const clientView = state.user.role === "client"
-  const hasAdsManager = adsManagerClients(state).length > 0 && (clientView || state.meta?.connected !== false)
+  // Ads Manager is an internal tool: clients only get the Campaigns view.
+  const hasAdsManager = !clientView && adsManagerClients(state).length > 0 && state.meta?.connected !== false
   const [mode, setMode] = useState<"ads" | "crm">(() => hasAdsManager ? "ads" : "crm")
   const canCreate = canManageCampaigns(state.user.role)
   const campaigns = useMemo(() => state.records.filter((record) => record.kind === "campaign"), [state.records])
@@ -331,16 +347,6 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
   const numbersFor = (record: CrmRecord) => campaignNumbers(record, liveFor(record))
   const moneyFor = (record: CrmRecord) => clientView ? live.moneyByClient.get(String(record.client)) === true : true
   const { from: rangeFrom, to: rangeTo } = rangeDates(range)
-  const visibleForTotals = campaigns.filter((record) => record.data.metaCampaignId || !rangeFrom || (() => { const start = recordText(record, "startDate") || recordText(record, "date"); const end = recordText(record, "endDate") || start; return (!end || end >= rangeFrom) && (!start || start <= rangeTo) })())
-  const spendTotal = visibleForTotals.reduce((sum, record) => sum + Number(numbersFor(record).spend || 0), 0)
-  const budgetTotal = campaigns.reduce((sum, record) => sum + amount(record.data.budget), 0)
-  const impressionTotal = visibleForTotals.reduce((sum, record) => sum + Number(numbersFor(record).impressions || 0), 0)
-  const clickTotal = visibleForTotals.reduce((sum, record) => sum + Number(numbersFor(record).linkClicks || 0), 0)
-  const resultTotal = visibleForTotals.reduce((sum, record) => sum + Number(numbersFor(record).results || 0), 0)
-  const activeCount = campaigns.filter((record) => recordText(record, "status").toLowerCase() === "active").length
-  const resultCtr = impressionTotal ? clickTotal / impressionTotal * 100 : 0
-  const costPerResult = resultTotal ? spendTotal / resultTotal : 0
-  const budgetProgress = budgetTotal ? Math.min(100, spendTotal / budgetTotal * 100) : 0
   const visibleCampaigns = useMemo(() => campaigns.filter((record) => {
     const client = clients.find((item) => item.id === record.client)
     const label = `${record.name} ${client?.name || record.clientName || ""} ${recordText(record, "platform")}`.toLowerCase()
@@ -350,28 +356,32 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
     const dateMatches = Boolean(record.data.metaCampaignId) || ((!rangeFrom || !end || end >= rangeFrom) && (!rangeTo || !start || start <= rangeTo))
     return (!status || recordText(record, "status") === status) && (!platform || recordText(record, "platform") === platform) && (!clientId || record.client === clientId) && dateMatches && label.includes(search.trim().toLowerCase())
   }), [campaigns, clientId, clients, rangeFrom, platform, search, status, rangeTo])
+  // Summary follows the filters; results are grouped by each campaign's goal (leads, conversations, …).
+  const visibleNumbers = visibleCampaigns.map((record) => ({ record, numbers: numbersFor(record) }))
+  const spendTotal = visibleNumbers.reduce((sum, item) => sum + Number(item.numbers.spend || 0), 0)
+  const budgetTotal = visibleCampaigns.reduce((sum, record) => sum + amount(record.data.budget), 0)
+  const impressionTotal = visibleNumbers.reduce((sum, item) => sum + Number(item.numbers.impressions || 0), 0)
+  const clickTotal = visibleNumbers.reduce((sum, item) => sum + Number(item.numbers.linkClicks || 0), 0)
+  const activeCount = visibleCampaigns.filter((record) => recordText(record, "status").toLowerCase() === "active").length
+  const resultCtr = impressionTotal ? clickTotal / impressionTotal * 100 : 0
+  const budgetProgress = budgetTotal ? Math.min(100, spendTotal / budgetTotal * 100) : 0
+  const goalTotals = Array.from(visibleNumbers.reduce((map, item) => {
+    const type = String(item.numbers.resultType || "")
+    if (!type || !Number(item.numbers.results || 0)) return map
+    const entry = map.get(type) || { type, results: 0, spend: 0, campaigns: 0 }
+    entry.results += Number(item.numbers.results || 0); entry.spend += Number(item.numbers.spend || 0); entry.campaigns += 1
+    return map.set(type, entry)
+  }, new Map<string, { type: string; results: number; spend: number; campaigns: number }>()).values()).sort((a, b) => b.spend - a.spend).slice(0, 3)
 
   return (
     <div className="overview-page workflow-page campaigns-page">
       <PageHeader eyebrow="GROWIZ MEDIA / DELIVERY" title="Campaigns" description="Track channel performance, campaign delivery, and creative at a glance." actions={canCreate ? <button className="button-primary" type="button" onClick={() => onCreate("campaign")}><Plus aria-hidden="true" /> Add campaign</button> : undefined} />
-      {hasAdsManager || canCreate ? <div className="campaigns-mode-switch" role="tablist" aria-label="Campaign view">
+      {!clientView && (hasAdsManager || canCreate) ? <div className="campaigns-mode-switch" role="tablist" aria-label="Campaign view">
         <button type="button" role="tab" aria-selected={mode === "ads"} className={mode === "ads" ? "is-active" : ""} onClick={() => setMode("ads")}>Ads Manager <span>Live from Meta</span></button>
-        <button type="button" role="tab" aria-selected={mode === "crm"} className={mode === "crm" ? "is-active" : ""} onClick={() => setMode("crm")}>CRM campaigns <span>Plans, budgets & creatives</span></button>
+        <button type="button" role="tab" aria-selected={mode === "crm"} className={mode === "crm" ? "is-active" : ""} onClick={() => setMode("crm")}>Campaigns <span>Results, budgets & creatives</span></button>
       </div> : null}
-      {mode === "ads" ? <AdsManager state={state} /> : <>
-      <div className={`campaign-stat-grid ${clientView ? "campaign-stat-grid-client" : ""}`}>
-        {!clientView ? <>
-          <StatCard label="Active campaigns" value={activeCount} detail={`${campaigns.length} total campaigns`} tone="success" />
-          <StatCard label="Spend vs budget" value={<span className="campaign-stat-progress"><strong>{money(spendTotal)}</strong><span className="campaign-progress-track" role="progressbar" aria-label="Workspace budget used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(budgetProgress)}><span style={{ width: `${budgetProgress}%` }} /></span></span>} detail={budgetTotal ? `${Math.round(budgetProgress)}% of ${money(budgetTotal)}` : "Budget not set"} />
-        </> : null}
-        <StatCard label="Impressions" value={impressionTotal.toLocaleString()} detail="Across visible campaigns" />
-        <StatCard label="Clicks" value={clickTotal.toLocaleString()} detail="Across visible campaigns" />
-        {!clientView ? <StatCard label="CTR" value={percent(resultCtr)} detail="Clicks divided by impressions" /> : null}
-        <StatCard label="Results" value={resultTotal.toLocaleString()} detail="Reported campaign outcomes" tone="info" />
-        {!clientView ? <StatCard label="Cost per result" value={resultTotal ? money(costPerResult) : "—"} detail="Spend divided by results" /> : <StatCard label="CTR" value={percent(resultCtr)} detail="Clicks divided by impressions" />}
-      </div>
-      <section className="overview-panel campaign-list-panel">
-        <div className="overview-panel-heading"><div><h2>All campaigns</h2><p>Filter by status, platform, client and date range. Linked campaigns show live Meta numbers for the range.</p></div><div className="view-toggle" role="group" aria-label="Campaign card layout"><button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grid</button><button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button></div></div>
+      {mode === "ads" && !clientView ? <AdsManager state={state} /> : <>
+      <div className="campaign-toolbar">
         <div className="campaign-filter-row">
           <label className="filter-search"><Search aria-hidden="true" /><span className="sr-only">Search campaigns</span><input aria-label="Search campaigns" type="search" placeholder="Search campaigns" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
           <label className="filter-select"><span className="sr-only">Filter by status</span><select aria-label="Filter campaigns by status" value={status} onChange={(event) => setStatus(event.target.value)}><option value="">All statuses</option>{campaignStatuses.map((value) => <option key={value}>{value}</option>)}</select></label>
@@ -380,6 +390,18 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
           <DateRangeControl value={range} onChange={setRange} />
           {live.loading ? <span className="campaign-live-status">Updating from Meta…</span> : live.error ? <span className="campaign-live-status is-error" title={live.error}>Meta: {live.error}</span> : null}
         </div>
+      </div>
+      <div className={`campaign-stat-grid ${clientView ? "campaign-stat-grid-client" : ""}`}>
+        {!clientView ? <>
+          <StatCard label="Active campaigns" value={activeCount} detail={`${visibleCampaigns.length} campaign${visibleCampaigns.length === 1 ? "" : "s"} in view`} tone="success" />
+          <StatCard label="Amount spent" value={<span className="campaign-stat-progress"><strong>{money(spendTotal)}</strong><span className="campaign-progress-track" role="progressbar" aria-label="Budget used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(budgetProgress)}><span style={{ width: `${budgetProgress}%` }} /></span></span>} detail={budgetTotal ? `${Math.round(budgetProgress)}% of ${money(budgetTotal)} budget` : "Budget not set"} />
+        </> : null}
+        <StatCard label="Impressions" value={impressionTotal.toLocaleString()} detail={rangeLabel(range)} />
+        <StatCard label="Link clicks" value={clickTotal.toLocaleString()} detail={`CTR ${percent(resultCtr)}`} />
+        {goalTotals.length ? goalTotals.map((goal) => <StatCard key={goal.type} label={goal.type === "Messaging conversations" ? "Conversations" : goal.type} value={goal.results.toLocaleString()} tone="info" detail={!clientView || visibleNumbers.some((item) => moneyFor(item.record)) ? `${goal.type === "Reach" ? money(goal.spend / goal.results * 1000) + " per 1,000 reached" : money(goal.spend / goal.results) + " per " + (goal.type === "Leads" ? "lead" : goal.type === "Messaging conversations" ? "conversation" : goal.type === "Purchases" ? "purchase" : goal.type === "Link clicks" ? "click" : "result")}` : `${goal.campaigns} campaign${goal.campaigns === 1 ? "" : "s"}`} />) : <StatCard label="Results" value="—" detail="No results in this range" />}
+      </div>
+      <section className="overview-panel campaign-list-panel">
+        <div className="overview-panel-heading"><div><h2>All campaigns</h2><p>Each card shows results for its goal: leads, conversations, purchases, clicks or reach. Campaigns linked to Meta use live numbers for the selected range.</p></div><div className="view-toggle" role="group" aria-label="Campaign card layout"><button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}>Grid</button><button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button></div></div>
         {visibleCampaigns.length ? <div className={`campaign-work-grid ${view === "list" ? "is-list" : ""}`}>
           {visibleCampaigns.map((campaign) => <CampaignCard key={campaign.id} numbers={numbersFor(campaign)} showMoney={moneyFor(campaign)} liveLabel={rangeLabel(range)} campaign={campaign} cplTarget={Number(clients.find((client) => client.id === campaign.client)?.data.cplTarget || 0)} clientName={clients.find((client) => client.id === campaign.client)?.name || campaign.clientName || "Client"} creatives={creatives.filter((creative) => creative.client === campaign.client)} clientView={clientView} onOpen={() => setSelectedId(campaign.id)} />)}
         </div> : <EmptyState title="No campaigns match these filters" description={campaigns.length ? "Clear a filter or adjust the search and date range." : "Create a campaign to start tracking delivery and results."} action={canCreate && campaigns.length === 0 ? <button className="button-primary" type="button" onClick={() => onCreate("campaign")}><Plus aria-hidden="true" /> Add campaign</button> : undefined} />}
