@@ -28,6 +28,8 @@ export function ClientMetaCard({ client, state, isAdmin }: { client: CrmRecord; 
   const [accounts, setAccounts] = useState<MetaAccount[] | null>(null)
   const [choice, setChoice] = useState(current)
   const [rate, setRate] = useState(String(client.data.metaFxRate || ""))
+  const savedShare = client.data.metaShareSpend === "true"
+  const [shareSpend, setShareSpend] = useState(savedShare)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
@@ -50,7 +52,7 @@ export function ClientMetaCard({ client, state, isAdmin }: { client: CrmRecord; 
   async function save() {
     setBusy(true); setError(""); setNotice("")
     try {
-      await crmAction({ action: "setClientMetaAccount", id: client.id, version: client.version, account: choice, fxRate: needsRate ? rate : "" })
+      await crmAction({ action: "setClientMetaAccount", id: client.id, version: client.version, account: choice, fxRate: needsRate ? rate : "", shareSpend })
       await refreshCrm()
       setNotice(choice ? "Meta ad account linked. Link each campaign from Campaigns → open a campaign." : "Meta ad account removed.")
     } catch (cause) {
@@ -70,8 +72,9 @@ export function ClientMetaCard({ client, state, isAdmin }: { client: CrmRecord; 
           {(accounts || []).map((account) => <option key={account.id} value={account.id} disabled={linkedElsewhere.has(account.id)}>{account.name} · {account.currency}{account.status !== "Active" ? ` · ${account.status}` : ""}{linkedElsewhere.has(account.id) ? ` (linked to ${linkedElsewhere.get(account.id)})` : ""}</option>)}
         </select></label>
         {needsRate ? <label>PKR per 1 {selected?.currency}<input type="number" min="0" step="0.01" value={rate} placeholder="e.g. 280" onChange={(event) => setRate(event.target.value)} /></label> : null}
-        <button className="button-primary" type="button" disabled={busy || accounts === null || (choice === current && (!needsRate || rate === String(client.data.metaFxRate || "")))} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>
+        <button className="button-primary" type="button" disabled={busy || accounts === null || (choice === current && shareSpend === savedShare && (!needsRate || rate === String(client.data.metaFxRate || "")))} onClick={() => void save()}>{busy ? "Saving…" : "Save"}</button>
       </div>
+      {choice ? <label className="meta-share-toggle"><input type="checkbox" checked={shareSpend} disabled={busy} onChange={(event) => setShareSpend(event.target.checked)} /><span><strong>Show ad spend to this client</strong><small>When off, the client sees results, reach, clicks and CTR in Ads Manager, but no spend, CPC, CPM or cost per result.</small></span></label> : null}
       {accounts && !accounts.length && !error ? <p className="meta-muted">No ad accounts found. Assign them to the Growiz CRM system user in Business settings.</p> : null}
     </>}
     {error ? <p className="meta-error" role="alert">{error}</p> : null}

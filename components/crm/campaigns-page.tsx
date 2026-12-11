@@ -12,6 +12,7 @@ import { EmptyState, PageHeader, StatCard, StatusBadge } from "./design-system"
 import { canManageCampaigns } from "./roles"
 import { deleteCrmRecord } from "./delete-record"
 import { CampaignMetaPanel, syncedLabel } from "./meta-ads"
+import { AdsManager, adsManagerClients } from "./ads-manager"
 
 type CampaignSnapshot = { week: string; impressions: number; clicks: number; results: number; spend?: number }
 type CampaignFile = { id: string; name: string; type: string; uploadedAt?: number; version?: number; purpose?: string }
@@ -284,6 +285,8 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
   const [view, setView] = useState<"grid" | "list">("grid")
   const [selectedId, setSelectedId] = useState("")
   const clientView = state.user.role === "client"
+  const hasAdsManager = adsManagerClients(state).length > 0 && (clientView || state.meta?.connected !== false)
+  const [mode, setMode] = useState<"ads" | "crm">(() => hasAdsManager ? "ads" : "crm")
   const canCreate = canManageCampaigns(state.user.role)
   const campaigns = useMemo(() => state.records.filter((record) => record.kind === "campaign"), [state.records])
   const creatives = useMemo(() => state.records.filter((record) => record.kind === "creative"), [state.records])
@@ -310,6 +313,11 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
   return (
     <div className="overview-page workflow-page campaigns-page">
       <PageHeader eyebrow="GROWIZ MEDIA / DELIVERY" title="Campaigns" description="Track channel performance, campaign delivery, and creative at a glance." actions={canCreate ? <button className="button-primary" type="button" onClick={() => onCreate("campaign")}><Plus aria-hidden="true" /> Add campaign</button> : undefined} />
+      {hasAdsManager || canCreate ? <div className="campaigns-mode-switch" role="tablist" aria-label="Campaign view">
+        <button type="button" role="tab" aria-selected={mode === "ads"} className={mode === "ads" ? "is-active" : ""} onClick={() => setMode("ads")}>Ads Manager <span>Live from Meta</span></button>
+        <button type="button" role="tab" aria-selected={mode === "crm"} className={mode === "crm" ? "is-active" : ""} onClick={() => setMode("crm")}>CRM campaigns <span>Plans, budgets & creatives</span></button>
+      </div> : null}
+      {mode === "ads" ? <AdsManager state={state} /> : <>
       <div className={`campaign-stat-grid ${clientView ? "campaign-stat-grid-client" : ""}`}>
         {!clientView ? <>
           <StatCard label="Active campaigns" value={activeCount} detail={`${campaigns.length} total campaigns`} tone="success" />
@@ -336,6 +344,7 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
         </div> : <EmptyState title="No campaigns match these filters" description={campaigns.length ? "Clear a filter or adjust the search and date range." : "Create a campaign to start tracking delivery and results."} action={canCreate && campaigns.length === 0 ? <button className="button-primary" type="button" onClick={() => onCreate("campaign")}><Plus aria-hidden="true" /> Add campaign</button> : undefined} />}
       </section>
       {selectedCampaign ? <CampaignDrawer campaign={selectedCampaign} state={state} onClose={() => setSelectedId("")} onEdit={(record) => { setSelectedId(""); onEdit(record) }} /> : null}
+      </>}
     </div>
   )
 }

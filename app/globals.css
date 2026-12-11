@@ -2545,3 +2545,121 @@ html:has(.login-page) { background: #F7F6FB; }
 .crm-confirm-danger:focus-visible, .crm-confirm .button-secondary:focus-visible, .crm-confirm .button-primary:focus-visible { outline: 2px solid color-mix(in srgb, var(--primary) 60%, transparent); outline-offset: 2px; }
 @media (max-width: 520px) { .crm-confirm-layer { align-items: end; padding: 0; } .crm-confirm { width: 100%; border-radius: 16px 16px 0 0; } .crm-confirm-actions > * { flex: 1; } }
 @media (prefers-reduced-motion: reduce) { .crm-confirm-layer, .crm-confirm { animation: none; } }
+.meta-share-toggle { display: flex; align-items: flex-start; gap: 9px; border-radius: 10px; background: var(--muted); padding: 10px 12px; cursor: pointer; }
+.meta-share-toggle input { margin-top: 3px; accent-color: var(--primary); }
+.meta-share-toggle span { display: grid; gap: 2px; font-size: 13px; }
+.meta-share-toggle small { color: var(--muted-foreground); font-size: 12px; line-height: 1.4; }
+
+/* Campaigns: Ads Manager / CRM switch */
+.campaigns-mode-switch { display: inline-flex; gap: 4px; width: fit-content; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 4px; }
+.campaigns-mode-switch button { display: grid; gap: 1px; border: 0; border-radius: 9px; background: transparent; padding: 8px 16px; color: var(--muted-foreground); font-size: 13.5px; font-weight: 650; text-align: left; cursor: pointer; transition: background .15s ease, color .15s ease; }
+.campaigns-mode-switch button span { font-size: 11px; font-weight: 500; opacity: .8; }
+.campaigns-mode-switch button.is-active { background: color-mix(in srgb, var(--primary) 10%, var(--card)); color: var(--accent-foreground); }
+.campaigns-mode-switch button:not(.is-active):hover { background: var(--muted); color: var(--foreground); }
+
+/* Ads Manager */
+.ads-manager { display: grid; gap: 14px; }
+.ads-manager-empty { border: 1px dashed var(--border); border-radius: 14px; background: var(--card); padding: 28px; text-align: center; }
+.ads-manager-empty h3 { margin: 0 0 6px; font-size: 16px; }
+.ads-manager-empty p { max-width: 560px; margin: 0 auto; color: var(--muted-foreground); font-size: 13.5px; line-height: 1.5; }
+.ads-manager-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 12px 14px; }
+.ads-manager-toolbar label { display: grid; gap: 4px; color: var(--muted-foreground); font-size: 11.5px; font-weight: 600; }
+.ads-manager-toolbar select, .ads-manager-toolbar input[type=date] { min-height: 36px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); padding: 0 10px; color: var(--foreground); font-size: 13px; font-weight: 550; }
+.ads-manager-account select { min-width: 220px; }
+.ads-manager-custom-dates { display: flex; gap: 8px; }
+.ads-manager-toolbar-end { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.ads-manager-meta { color: var(--muted-foreground); font-size: 12px; }
+.ads-manager-icon-button { display: grid !important; place-items: center; width: 36px; min-height: 36px; padding: 0 !important; }
+.ads-manager-icon-button svg { width: 16px; height: 16px; }
+.ads-manager-icon-button .is-spinning { animation: ads-spin 900ms linear infinite; }
+@keyframes ads-spin { to { transform: rotate(360deg); } }
+.ads-manager-error { margin: 0; border-radius: 10px; background: color-mix(in srgb, #dc2626 9%, var(--card)); padding: 10px 12px; color: color-mix(in srgb, #dc2626 85%, var(--foreground)); font-size: 13px; }
+.ads-manager-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.ads-manager-kpi { display: grid; gap: 4px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 12px 14px; }
+.ads-manager-kpi > span { color: var(--muted-foreground); font-size: 12px; font-weight: 600; }
+.ads-manager-kpi strong { font-size: 19px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ads-manager-kpi small { color: var(--muted-foreground); font-size: 11.5px; }
+.ads-manager-kpi.is-good strong, td.is-good { color: #15803d; }
+.ads-manager-kpi.is-bad strong, td.is-bad { color: #dc2626; }
+.ads-manager-skeleton { display: inline-block; width: 70%; height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--muted), color-mix(in srgb, var(--muted) 50%, var(--card)), var(--muted)); background-size: 200% 100%; animation: ads-shimmer 1.2s ease-in-out infinite; }
+@keyframes ads-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.ads-manager-chart { border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 12px 14px 6px; }
+.ads-manager-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ads-manager-chart-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
+.ads-manager-chart-head span { color: var(--muted-foreground); font-size: 12px; }
+.ads-manager-chart-canvas { width: 100%; height: 190px; aspect-ratio: auto; }
+.ads-manager-table-card { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
+.ads-manager-levels { display: flex; gap: 2px; border-bottom: 1px solid var(--border); padding: 0 8px; }
+.ads-manager-levels button { display: inline-flex; align-items: center; gap: 8px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: none; padding: 12px 12px 10px; color: var(--muted-foreground); font-size: 13.5px; font-weight: 650; cursor: pointer; }
+.ads-manager-levels button.is-active { border-bottom-color: var(--primary); color: var(--foreground); }
+.ads-manager-level-filter { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 12%, var(--card)); padding: 2px 4px 2px 8px; color: var(--accent-foreground); font-size: 11px; font-weight: 600; }
+.ads-manager-level-filter [role=button] { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; }
+.ads-manager-level-filter [role=button]:hover { background: color-mix(in srgb, var(--primary) 20%, var(--card)); }
+.ads-manager-level-filter svg { width: 11px; height: 11px; }
+.ads-manager-table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; }
+.ads-manager-search { position: relative; display: flex; align-items: center; }
+.ads-manager-search svg { position: absolute; left: 10px; width: 14px; height: 14px; color: var(--muted-foreground); }
+.ads-manager-search input { width: 230px; min-height: 34px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); padding: 0 10px 0 30px; color: var(--foreground); font-size: 13px; }
+.ads-manager-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--muted-foreground); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ads-manager-toggle input { accent-color: var(--primary); }
+.ads-manager-tools-end { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.ads-manager-tools-end .button-secondary { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; }
+.ads-manager-tools-end svg { width: 14px; height: 14px; }
+.ads-manager-columns { position: relative; display: flex; align-items: center; }
+.ads-manager-columns svg { position: absolute; left: 10px; color: var(--muted-foreground); pointer-events: none; }
+.ads-manager-columns select { min-height: 34px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); padding: 0 10px 0 30px; color: var(--foreground); font-size: 13px; font-weight: 600; }
+.ads-manager-column-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; border-top: 1px solid var(--border); background: var(--muted); padding: 10px 14px; }
+.ads-manager-column-picker label { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer; }
+.ads-manager-column-picker input { accent-color: var(--primary); }
+.ads-manager-column-picker .button-primary { margin-left: auto; min-height: 30px; }
+.ads-manager-table-wrap { overflow: auto; max-height: 640px; border-top: 1px solid var(--border); }
+.ads-manager-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.ads-manager-table th { position: sticky; top: 0; z-index: 2; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--muted) 70%, var(--card)); padding: 0; color: var(--muted-foreground); font-size: 11.5px; font-weight: 650; text-align: left; white-space: nowrap; }
+.ads-manager-table th button { display: inline-flex; align-items: center; gap: 4px; width: 100%; border: 0; background: none; padding: 10px 12px; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.ads-manager-table th.ads-col-num button { justify-content: flex-end; }
+.ads-manager-table th button:hover { color: var(--foreground); }
+.ads-manager-table th svg { width: 12px; height: 12px; }
+.ads-manager-table td { border-bottom: 1px solid var(--border); padding: 9px 12px; vertical-align: middle; white-space: nowrap; }
+.ads-manager-table tbody tr:hover td { background: color-mix(in srgb, var(--primary) 3%, var(--card)); }
+.ads-manager-table tbody tr.is-selected td { background: color-mix(in srgb, var(--primary) 7%, var(--card)); }
+.ads-manager-table .ads-col-check { width: 36px; padding-right: 0; text-align: center; }
+.ads-manager-table th.ads-col-check { padding: 10px 0 10px 12px; }
+.ads-manager-table input[type=checkbox] { accent-color: var(--primary); }
+.ads-manager-table .ads-col-name { position: sticky; left: 0; z-index: 1; min-width: 260px; max-width: 360px; background: var(--card); }
+.ads-manager-table thead .ads-col-name { z-index: 3; background: color-mix(in srgb, var(--muted) 70%, var(--card)); }
+.ads-manager-table .ads-col-num { text-align: right; }
+.ads-manager-table td.ads-col-num small { display: block; color: var(--muted-foreground); font-size: 11px; }
+.ads-name-cell { display: flex; align-items: center; gap: 10px; }
+.ads-name-cell img { width: 36px; height: 36px; flex: none; border-radius: 6px; object-fit: cover; }
+.ads-name-cell > div { display: grid; min-width: 0; }
+.ads-name-cell small { overflow: hidden; color: var(--muted-foreground); font-size: 11.5px; text-overflow: ellipsis; text-transform: none; }
+.ads-name-link { display: inline-flex; align-items: center; gap: 2px; overflow: hidden; border: 0; background: none; padding: 0; color: var(--accent-foreground); font: inherit; font-weight: 600; text-align: left; text-overflow: ellipsis; cursor: pointer; }
+.ads-name-link:hover { text-decoration: underline; }
+.ads-name-link svg { width: 14px; height: 14px; flex: none; opacity: .6; }
+.ads-name-text { overflow: hidden; font-weight: 600; text-overflow: ellipsis; }
+.ads-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 550; }
+.ads-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #94a3b8; }
+.ads-status.is-active::before { background: #16a34a; }
+.ads-status.is-review::before { background: #d97706; }
+.ads-status.is-error::before { background: #dc2626; }
+.ads-status.is-error { color: #dc2626; }
+.ads-muted { color: var(--muted-foreground); font-size: 12px; }
+.ads-manager-table tfoot td { position: sticky; bottom: 0; z-index: 1; border-top: 1px solid var(--border); border-bottom: 0; background: color-mix(in srgb, var(--muted) 70%, var(--card)); font-weight: 700; }
+.ads-manager-table tfoot .ads-col-name { z-index: 2; background: color-mix(in srgb, var(--muted) 70%, var(--card)); }
+.ads-manager-table tfoot small { display: block; color: var(--muted-foreground); font-size: 11px; font-weight: 500; }
+.ads-row-loading td { height: 44px; }
+.ads-manager-no-rows { margin: 0; padding: 26px; color: var(--muted-foreground); text-align: center; }
+.ads-manager-foot { margin: 0; border-top: 1px solid var(--border); padding: 9px 14px; color: var(--muted-foreground); font-size: 11.5px; }
+@media (max-width: 760px) {
+  .ads-manager-toolbar-end { width: 100%; margin-left: 0; justify-content: space-between; }
+  .ads-manager-account select { min-width: 0; width: 100%; }
+  .ads-manager-toolbar > label { flex: 1 1 140px; }
+  .ads-manager-search input { width: 100%; }
+  .ads-manager-tools-end { width: 100%; margin-left: 0; }
+  .ads-manager-table .ads-col-name { min-width: 180px; }
+  .campaigns-mode-switch { width: 100%; }
+  .campaigns-mode-switch button { flex: 1; }
+}
+.ads-manager-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ads-manager-kpis:has(> :nth-child(5):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 760px) { .ads-manager-kpis, .ads-manager-kpis:has(> :nth-child(5):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
