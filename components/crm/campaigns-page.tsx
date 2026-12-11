@@ -13,6 +13,7 @@ import { canManageCampaigns } from "./roles"
 import { deleteCrmRecord } from "./delete-record"
 import { CampaignMetaPanel, syncedLabel } from "./meta-ads"
 import { AdsManager, adsManagerClients, CampaignBreakdown, campaignNumbers, COLUMNS, DateRangeControl, DEFAULT_RANGE, rangeDates, rangeLabel, useFormat, useLinkedCampaignMetrics, type DateRangeValue, type MetricKey as AdsMetricKey, type Metrics } from "./ads-manager"
+import { MetaSyncStatus } from "./meta-auto-sync"
 
 type CampaignSnapshot = { week: string; impressions: number; clicks: number; results: number; spend?: number }
 type CampaignFile = { id: string; name: string; type: string; uploadedAt?: number; version?: number; purpose?: string }
@@ -388,6 +389,7 @@ export function CampaignsPage({ state, onCreate, onEdit }: CampaignsPageProps) {
           <label className="filter-select"><span className="sr-only">Filter by platform</span><select aria-label="Filter campaigns by platform" value={platform} onChange={(event) => setPlatform(event.target.value)}><option value="">All platforms</option>{platforms.map((value) => <option key={value}>{value}</option>)}</select></label>
           {!clientView ? <label className="filter-select"><span className="sr-only">Filter by client</span><select aria-label="Filter campaigns by client" value={clientId} onChange={(event) => setClientId(event.target.value)}><option value="">All clients</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label> : null}
           <DateRangeControl value={range} onChange={setRange} />
+          {!clientView ? <MetaSyncStatus sync={state.meta?.sync} /> : null}
           {live.loading ? <span className="campaign-live-status">Updating from Meta…</span> : live.error ? <span className="campaign-live-status is-error" title={live.error}>Meta: {live.error}</span> : null}
         </div>
       </div>

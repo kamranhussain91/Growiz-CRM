@@ -6,6 +6,8 @@ import './settings.css'
 import { GrowizLoading } from './loading'
 import { crmAction, CrmActionError, refreshCrm } from './client-api'
 import { responseError } from '@/lib/growiz/response-error.mjs'
+import { MetaSyncSettingsCard } from "./meta-auto-sync"
+import type { CrmState } from "./types"
 
 type Settings = { name: string; email: string; timezone: string; currency: string; version: number }
 type Backup = { id: string; created_at: number; size_bytes: number | null; status: 'completed' | 'failed'; trigger: 'auto' | 'manual' }
@@ -109,7 +111,7 @@ function ActivityLogCard() {
   </section>
 }
 
-export function SettingsPage({ isOwner = false }: { isOwner?: boolean }) {
+export function SettingsPage({ isOwner = false, state = null }: { isOwner?: boolean; state?: CrmState | null }) {
   const { data, error, mutate } = useSWR<{ settings: Settings }>('/api?route=crm&scope=settings', fetcher)
-  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="tab" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} /><BackupCard isOwner={isOwner} /><ActivityLogCard /></>}</div>
+  return <div className="settings-page"><header className="page-header"><div><h1>Settings</h1></div></header>{error ? <p role="alert">{error.message}</p> : !data ? <GrowizLoading kind="tab" /> : <><BasicSettings initial={data.settings} reload={() => mutate()} />{state ? <MetaSyncSettingsCard state={state} /> : null}<BackupCard isOwner={isOwner} /><ActivityLogCard /></>}</div>
 }

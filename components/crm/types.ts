@@ -83,10 +83,18 @@ export type CrmState = {
   }>
   passwordMode?: string
   accessRequests?: Array<{ id: string; created_at: number; actor: string; actor_name: string; role: string; record_name: string }>
-  meta?: { connected: boolean }
+  meta?: { connected: boolean; sync?: CrmMetaSync }
 }
 
 export function recordText(record: CrmRecord, key: string) {
   const value = record.data[key]
   return value === null || value === undefined ? "" : String(value)
+}
+
+export type CrmMetaSync = {
+  intervalMinutes: number
+  lastRunAt: number
+  nextRunAt: number
+  lastSource: string
+  lastResult: { synced?: number; failed?: number; pending?: number; error?: string; skipped?: string; at?: number } | null
 }
