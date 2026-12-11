@@ -197,8 +197,6 @@ function CampaignDrawer({ campaign, state, onClose, onEdit, range, onRangeChange
   const spend = amount(current.data.spend)
   const budget = amount(current.data.budget)
   const reach = amount(current.data.reach)
-  const spendCurrency = String(current.data.spendCurrency || "PKR")
-  const resultLabel = String(current.data.resultType || "Results")
   const labelByMetric: Record<MetricKey, string> = { impressions: "Impressions", clicks: "Clicks", results: "Results", spend: "Spend" }
   const chartData = snapshots.map((snapshot) => ({ week: snapshot.week, value: amount(snapshot[metric]) }))
   const selectedMetricConfig = { value: { label: labelByMetric[metric], color: "var(--chart-1)" } } satisfies ChartConfig
@@ -265,24 +263,10 @@ function CampaignDrawer({ campaign, state, onClose, onEdit, range, onRangeChange
               <MetricTiles numbers={campaignNumbers(current, live as never)} showMoney={showMoney} cplTarget={clientView ? 0 : Number(client?.data.cplTarget || 0)} size="drawer" />
               <CampaignBreakdown campaign={current} range={range} showMoney={showMoney} syncStamp={Number(state.meta?.sync?.lastRunAt || 0)} />
             </section> : null}
-            {clientView && !current.data.metaCampaignId ? <div className="campaign-client-results-grid">
-              {reach ? <div><span>People reached</span><strong>{reach.toLocaleString()}</strong></div> : null}<div><span>Impressions</span><strong>{impressions.toLocaleString()}</strong></div><div><span>Link clicks</span><strong>{clicks.toLocaleString()}</strong></div><div><span>{resultLabel}</span><strong>{results.toLocaleString()}</strong></div><div><span>CTR</span><strong>{percent(impressions ? clicks / impressions * 100 : 0)}</strong></div>
-            </div> : null}
-            {!clientView || sharedClientView ? <dl className="campaign-detail-fields">
-              {!clientView ? <div><dt>Client</dt><dd>{client?.name || current.clientName || "—"}</dd></div> : null}
-              <div><dt>Platform</dt><dd>{recordText(current, "platform") || "—"}</dd></div>
-              {!clientView ? <>
-                <div><dt>Responsible person</dt><dd>{current.workerName || current.assignee || "Not assigned"}</dd></div>
-                <div><dt>Objective</dt><dd>{recordText(current, "objective") || "—"}</dd></div>
-                <div><dt>Dates</dt><dd>{recordText(current, "startDate") || recordText(current, "date") || "—"}{recordText(current, "endDate") ? ` – ${recordText(current, "endDate")}` : ""}</dd></div>
-              </> : null}
-              {!clientView || sharedClientView ? <>
-                <div><dt>Budget</dt><dd>{budget ? `${money(budget)}${recordText(current, "budgetType") ? ` · ${recordText(current, "budgetType")}` : ""}` : "Not set"}</dd></div>
-                <div><dt>Spend</dt><dd>{money(spend, spendCurrency)}</dd></div>
-                {reach && !clientView ? <div><dt>Reach</dt><dd>{reach.toLocaleString()}</dd></div> : null}
-                <div><dt>Cost per {resultLabel === "Results" ? "result" : resultLabel.toLowerCase().replace(/s$/, "")}</dt><dd>{results ? money(spend / results, spendCurrency) : "—"}</dd></div>
-              </> : null}
-            </dl> : null}
+            {!current.data.metaCampaignId ? <section className="campaign-live-section">
+              <div className="campaign-live-head"><div><h3>Results</h3><p>All time{canEdit ? " · link this campaign to Meta below for live numbers by date" : ""}</p></div></div>
+              <MetricTiles numbers={campaignNumbers(current, undefined)} showMoney={!clientView || sharedClientView} cplTarget={clientView ? 0 : Number(client?.data.cplTarget || 0)} size="drawer" />
+            </section> : null}
             <CampaignMetaPanel campaign={current} state={state} canEdit={canEdit} />
             {admin ? <div className="campaign-client-sharing-setting"><div><strong>Share campaign details</strong><span>Let this client see budget, spend, and notes.</span></div><button type="button" className={`asset-switch ${share ? "is-on" : ""}`} role="switch" aria-checked={share} aria-label="Share budget and notes with client" disabled={busy} onClick={() => void toggleSharing()}>{share ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}{share ? "Shared" : "Private"}</button></div> : null}
             {clientView && sharedClientView && recordText(current, "notes") ? <section className="campaign-note-card"><h3>Shared campaign notes</h3><p>{recordText(current, "notes")}</p></section> : null}

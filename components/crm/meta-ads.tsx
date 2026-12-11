@@ -118,6 +118,14 @@ export function CampaignMetaPanel({ campaign, state, canEdit }: { campaign: CrmR
   if (!canEdit) return null
   const linkedElsewhere = new Set(state.records.filter((record) => record.kind === "campaign" && record.id !== campaign.id && record.data.metaCampaignId).map((record) => String(record.data.metaCampaignId)))
 
+  // Linked campaigns: results are shown above, so only a small line with the link and Unlink.
+  if (linkedId && connected && account) return <div className="meta-link-line">
+    <span><strong>Meta campaign:</strong> {String(campaign.data.metaName || linkedId)}{campaign.data.metaStatus ? ` · ${statusLabel(String(campaign.data.metaStatus))}` : ""}</span>
+    {campaign.data.metaError ? <em title={String(campaign.data.metaError)}>Sync issue</em> : null}
+    <button type="button" disabled={busy} onClick={() => void confirmAction({ title: "Stop importing from Meta?", message: "Imported weekly numbers are removed. Your manual snapshots stay.", confirmLabel: "Unlink" }).then((ok) => { if (ok) void run({ action: "linkMetaCampaign", id: campaign.id, version: campaign.version, metaCampaignId: "" }, "Unlinked from Meta.") })}><Unlink aria-hidden="true" />Unlink</button>
+    {error ? <p className="meta-error" role="alert">{error}</p> : null}
+  </div>
+
   return <section className="meta-card meta-campaign-card">
     <div className="meta-card-head"><div><h3>Meta Ads</h3><p className="meta-muted">{linkedId ? "Results update automatically from Ads Manager." : "Link to Ads Manager to import results automatically."}</p></div>{linkedId ? <span className="meta-pill is-on">Live sync</span> : <span className="meta-pill">Manual</span>}</div>
     {!connected ? <p className="meta-muted">Meta isn’t connected yet. Ask an admin to add the Meta token in Vercel.</p>

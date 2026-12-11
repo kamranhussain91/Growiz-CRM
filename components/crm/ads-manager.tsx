@@ -433,6 +433,21 @@ export function campaignNumbers(campaign: CrmRecord, live: ReportRow | undefined
   }
 }
 
+const SHORT_RESULT: Record<string, [string, string]> = {
+  Leads: ["Leads", "Cost/lead"], "Messaging conversations": ["Messages", "Cost/msg"], Purchases: ["Purchases", "Cost/sale"],
+  "Link clicks": ["Clicks", "Cost/click"], "Landing page views": ["Page views", "Cost/view"], Reach: ["Reached", "Per 1K reach"],
+  "Video plays": ["Plays", "Cost/play"], "Post engagement": ["Engagement", "Cost/eng."],
+}
+function breakdownLabel(key: MetricKey, resultType: string, fallback: string) {
+  const short = SHORT_RESULT[resultType] || ["Results", "Cost/result"]
+  if (key === "results") return short[0]
+  if (key === "costPerResult") return short[1]
+  if (key === "spend") return "Spent"
+  if (key === "ctr") return "CTR"
+  if (key === "cpc") return "CPC"
+  return fallback
+}
+
 /** Ad set / ad breakdown inside an opened CRM campaign that is linked to Meta. */
 export function CampaignBreakdown({ campaign, range, showMoney, syncStamp = 0 }: { campaign: CrmRecord; range: DateRangeValue; showMoney: boolean; syncStamp?: number }) {
   const metaId = String(campaign.data.metaCampaignId || "")
@@ -491,7 +506,7 @@ export function CampaignBreakdown({ campaign, range, showMoney, syncStamp = 0 }:
             {level === "ad" ? row.thumbnail ? <img src={row.thumbnail} alt="" loading="lazy" /> : <span className="campaign-breakdown-thumb" aria-hidden="true" /> : null}
             <div><strong>{row.name}</strong><span className={`ads-status ${status.tone}`}>{status.label}{row.budget && money ? ` · ${format(COLUMNS[0], row.budget)} ${String(row.budgetType || "").toLowerCase()}` : ""}</span></div>
           </div>
-          <dl className="campaign-breakdown-metrics">{cols.map((column) => <div key={column.key}><dt>{column.key === "results" && row.resultType ? row.resultType : column.label}</dt><dd>{format(column, row[column.key])}</dd></div>)}</dl>
+          <dl className="campaign-breakdown-metrics">{cols.map((column) => <div key={column.key}><dt>{breakdownLabel(column.key, String(row.resultType || ""), column.label)}</dt><dd>{format(column, row[column.key])}</dd></div>)}</dl>
         </article>
       })}
     </div>
