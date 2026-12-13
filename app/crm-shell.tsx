@@ -12,7 +12,7 @@ import { showToast, ToastViewport } from "@/components/crm/feedback"
 import { buildNotifications, localDateKey } from "@/components/crm/productivity-data"
 import type { NotificationItem } from "@/components/crm/productivity-data"
 import { crmAction, prefetchFinanceLedger } from "@/components/crm/client-api"
-import { canSeeCampaigns, isTeamRole } from "@/components/crm/roles"
+import { canManageCampaigns, canSeeCampaigns, isTeamRole } from "@/components/crm/roles"
 import { confirmAction } from "@/components/crm/confirm-dialog"
 import { useMetaAutoSync } from "@/components/crm/meta-auto-sync"
 
@@ -35,6 +35,8 @@ const CreativeAssetsPage = lazyTab("creatives-assets", () => import("@/component
 const FinancePage = lazyTab("finance", () => import("@/components/crm/finance-page").then((mod) => ({ default: mod.FinancePage })))
 const PeoplePage = lazyTab("member", () => import("@/components/crm/people-page").then((mod) => ({ default: mod.PeoplePage })))
 const SettingsPage = lazyTab("settings", () => import("@/components/crm/settings-page").then((mod) => ({ default: mod.SettingsPage })))
+const LeadsPage = lazyTab("leads", () => import("@/components/crm/leads-page").then((mod) => ({ default: mod.LeadsPage })))
+const LeadQualityPage = lazyTab("lead-quality", () => import("@/components/crm/lead-quality-page").then((mod) => ({ default: mod.LeadQualityPage })))
 const NotificationPreferencesPage = lazyTab("preferences", () => import("@/components/crm/notifications").then((mod) => ({ default: mod.NotificationPreferencesPage })))
 const ClientInvoicePortal = lazy(() => import("@/components/crm/clients-page").then((mod) => ({ default: mod.ClientInvoicePortal })))
 const EntityDrawer = lazy(() => import("@/components/crm/design-system").then((mod) => ({ default: mod.EntityDrawer })))
@@ -76,6 +78,8 @@ const routeLabels: Record<string, string> = {
   member: "People & access",
   preferences: "Email notification preferences",
   settings: "Settings",
+  leads: "Leads",
+  "lead-quality": "Lead quality",
 }
 
 function dateKey() {
@@ -198,7 +202,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v9"
+    script.src = "/ui.mjs?v=crm-workspace-v10"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 
@@ -317,6 +321,8 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   const showSettings = Boolean(crm && route === "settings" && ["owner", "admin"].includes(crm.user.role) && !locked)
   const showPreferences = Boolean(crm && route === "preferences" && !locked)
   const showFinance = Boolean(crm && route === "finance" && ["owner", "admin"].includes(crm.user.role) && !locked)
+  const showLeads = Boolean(crm && route === "leads" && crm.user.role === "client" && !locked)
+  const showLeadQuality = Boolean(crm && route === "lead-quality" && canManageCampaigns(crm.user.role) && !locked)
 
   return (
     <div className={`crm-shell${!user && !locked ? " is-booting" : ""}`}>
@@ -346,7 +352,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
         <main className="main-content" id="main-content" aria-busy={!crm && !error && !locked}>
           {error && !crm && !locked ? <section className="load-error" role="alert"><AlertTriangle aria-hidden="true" /><h1>Workspace unavailable</h1><p>{error}</p><div className="page-header-actions"><button className="button-secondary" type="button" onClick={() => { setError(""); void window.GROWIZ_REFRESH?.() }}>Retry</button><a href="/login">Return to sign in</a></div></section> : null}
           {!crm && !error && !locked ? <GrowizLoading kind="workspace" /> : null}
-          <div id="app" className="app-view" aria-live="polite" aria-busy={!crm && !locked} hidden={!locked && (!crm || showOverview || showCampaigns || showAssets || showPipeline || showClients || showTasks || showPeople || showPreferences || showFinance || showSettings)} />
+          <div id="app" className="app-view" aria-live="polite" aria-busy={!crm && !locked} hidden={!locked && (!crm || showOverview || showCampaigns || showAssets || showPipeline || showClients || showTasks || showPeople || showPreferences || showFinance || showSettings || showLeads || showLeadQuality)} />
           <Suspense fallback={<GrowizLoading />}>
           {showOverview && crm ? <Overview state={crm} onNavigate={navigate} onOpenRecord={openRecord} onOpenClientMeetings={openClientMeetings} onRequestTask={crm.user.role === "client" ? () => createRecord("task", crm.user.client || "") : undefined} /> : null}
           {showCampaigns && crm ? <CampaignsPage state={crm} onCreate={(kind) => createRecord(kind)} onEdit={editRecord} /> : null}
@@ -358,6 +364,8 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
           {showSettings ? <SettingsPage isOwner={crm?.user.role === "owner"} state={crm} /> : null}
           {showFinance && crm ? <FinancePage state={crm} requestedInvoiceId={requestedInvoiceId} onRequestHandled={() => setRequestedInvoiceId("")} onCreate={(kind) => createRecord(kind)} onEdit={editRecord} /> : null}
           {showPreferences && crm ? <NotificationPreferencesPage state={crm} /> : null}
+          {showLeads && crm ? <LeadsPage state={crm} /> : null}
+          {showLeadQuality && crm ? <LeadQualityPage state={crm} /> : null}
           </Suspense>
           {locked ? <p className="sr-only">Enter your workspace password to continue.</p> : null}
         </main>

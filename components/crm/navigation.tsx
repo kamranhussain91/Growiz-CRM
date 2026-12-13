@@ -8,7 +8,9 @@ import {
   CircleDollarSign,
   Command,
   FolderOpen,
+  Gauge,
   GitBranch,
+  Inbox,
   LayoutDashboard,
   ListTodo,
   LogOut,
@@ -28,7 +30,7 @@ import type { NotificationItem } from "./productivity-data"
 import { NotificationPanel } from "./notifications"
 import { showToast } from "./feedback"
 import styles from "./productivity.module.css"
-import { canSeeCampaigns, isTeamRole, ROLE_LABELS } from "./roles"
+import { canManageCampaigns, canSeeCampaigns, isTeamRole, ROLE_LABELS } from "./roles"
 
 const sections = [
   {
@@ -44,6 +46,8 @@ const sections = [
     title: "DELIVERY",
     items: [
       { id: "campaign", label: "Campaigns", icon: Megaphone },
+      { id: "leads", label: "Leads", icon: Inbox },
+      { id: "lead-quality", label: "Lead quality", icon: Gauge },
       { id: "creatives-assets", label: "Creatives & Assets", icon: FolderOpen },
       { id: "finance", label: "Finance", icon: CircleDollarSign },
     ],
@@ -74,6 +78,9 @@ function canSeeItem(id: string, role: CrmRole) {
   if (id === "finance" || id === "member" || id === "lead" || id === "settings") return role === "owner" || role === "admin"
   if (id === "client") return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"
   if (id === "campaign") return canSeeCampaigns(role)
+  // Leads are the client's own; the agency side only sees quality percentages.
+  if (id === "leads") return role === "client"
+  if (id === "lead-quality") return canManageCampaigns(role)
   return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"
 }
 

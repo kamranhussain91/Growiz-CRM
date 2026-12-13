@@ -39,7 +39,7 @@ export class CrmActionError extends Error {
   }
 }
 
-export async function crmAction<T extends CrmActionResult = CrmActionResult>(payload: Record<string, unknown>): Promise<T> {
+export async function crmAction<T extends object = CrmActionResult>(payload: Record<string, unknown>): Promise<T> {
   let response: Response
   try {
     response = await fetch("/api?route=crm", {
