@@ -171,7 +171,7 @@ function ClientQuality({ isAdmin, clientId, clientName, range, onRange, serviceA
           <thead><tr><th>{groupBy === "campaigns" ? "Campaign" : "Ad"}</th><th>Leads</th><th>Contacted</th><th>Qualified</th><th>Won</th><th>Lost</th><th>Junk</th>{spend ? <><th>Spend</th><th>Cost / lead</th><th>Cost / qualified</th><th>Cost / won</th></> : null}</tr></thead>
           <tbody>{groups.map((group, index) => {
             const label = groupBy === "campaigns" ? group.name || "" : group.ad || ""
-            const groupSpend = spend ? (groupBy === "campaigns" ? spend.campaigns?.[label] : spend.ads?.[label]) : undefined
+            const groupSpend = spend ? (groupBy === "campaigns" ? spend.campaigns?.[label] : spend.ads?.[`${group.campaign || ""}\u0001${label}`]) : undefined
             return <tr key={index}>
               <td title={label}><strong>{label}</strong>{groupBy === "ads" && group.campaign ? <small>{group.campaign}</small> : null}</td>
               <td>{group.total}</td>
@@ -201,6 +201,8 @@ function LeadConnectivity({ clientId, sources, serviceAccount, sheetsReady, onCh
     </div>
     <div className="lq-grid">
       <LeadSources clientId={clientId} sources={sources} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onChanged={onChanged} />
+      <div style={{ display: "grid", gap: 14, alignContent: "start" }}>
+      <PipelineSettings clientId={clientId} />
       <section className="overview-panel">
         <div className="overview-panel-heading"><div><h2>How to connect</h2><p>Only the owner and admins see this tab. The client never sees which sheet feeds their pipeline.</p></div></div>
         <ol className="lq-steps">
@@ -211,8 +213,28 @@ function LeadConnectivity({ clientId, sources, serviceAccount, sheetsReady, onCh
           <li>Match the columns, then <strong>Connect &amp; import</strong>. Each tab you connect syncs on its own.</li>
         </ol>
       </section>
+      </div>
     </div>
   </>
+}
+
+function PipelineSettings({ clientId }: { clientId: string }) {
+  const [label, setLabel] = useState("")
+  const [saved, setSaved] = useState("")
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { void crmAction<{ meetingLabel: string }>({ action: "leadSources", client: clientId }).then((result) => { setLabel(result.meetingLabel); setSaved(result.meetingLabel) }).catch(() => undefined) }, [clientId])
+  return <section className="overview-panel">
+    <div className="overview-panel-heading"><div><h2>Pipeline settings</h2><p>The name of the meeting stage in this client&apos;s Leads page.</p></div></div>
+    <div className="lead-inline-form">
+      <label>Meeting stage name<select value={label} disabled={!saved || busy} onChange={(event) => setLabel(event.target.value)}>{["Meeting", "Site visit", "Appointment", "Demo"].map((option) => <option key={option}>{option}</option>)}</select></label>
+      <button className="button-primary" type="button" disabled={!label || label === saved || busy} onClick={async () => {
+        setBusy(true)
+        try { await crmAction({ action: "leadMeetingLabel", client: clientId, meetingLabel: label }); setSaved(label); showToast(`Stage renamed to ${label}.`) }
+        catch (caught) { showToast(caught instanceof Error ? caught.message : "The stage name could not be saved.") }
+        finally { setBusy(false) }
+      }}>{busy ? "Saving…" : "Save"}</button>
+    </div>
+  </section>
 }
 
 function LeadSources({ clientId, sources, serviceAccount, sheetsReady, onChanged }: { clientId: string; sources: LeadSourceInfo[]; serviceAccount: string; sheetsReady: boolean; onChanged: () => void }) {

@@ -91,12 +91,13 @@ type SidebarProps = {
   mobileOpen: boolean
   overdueTasks: number
   overdueInvoices: number
+  newLeads?: number
   onNavigate: (route: string) => void
   onPrefetch: (route: string) => void
   onSignOut: () => void
 }
 
-export function Sidebar({ user, activeRoute, collapsed, mobileOpen, overdueTasks, overdueInvoices, onNavigate, onPrefetch, onSignOut }: SidebarProps) {
+export function Sidebar({ user, activeRoute, collapsed, mobileOpen, overdueTasks, overdueInvoices, newLeads = 0, onNavigate, onPrefetch, onSignOut }: SidebarProps) {
   const drawer = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!mobileOpen) return
@@ -137,14 +138,14 @@ export function Sidebar({ user, activeRoute, collapsed, mobileOpen, overdueTasks
               {section.items.map((item) => {
                 const Icon = item.icon
                 const selected = activeRoute === item.id || (item.id === "creatives-assets" && activeRoute === "creatives-assets")
-                const badge = item.id === "task" ? overdueTasks : item.id === "finance" ? overdueInvoices : 0
+                const badge = item.id === "task" ? overdueTasks : item.id === "finance" ? overdueInvoices : item.id === "leads" ? newLeads : 0
                 return (
                   <button
                     key={item.id}
                     className={`nav-item ${selected ? "on" : ""}`}
                     type="button"
                     aria-current={selected ? "page" : undefined}
-                    aria-label={`${item.id === "client" && user.role === "client" ? "My Business" : item.label}${badge ? `, ${badge} overdue` : ""}`}
+                    aria-label={`${item.id === "client" && user.role === "client" ? "My Business" : item.label}${badge ? `, ${badge} ${item.id === "leads" ? "new" : "overdue"}` : ""}`}
                     title={item.id === "client" && user.role === "client" ? "My Business" : item.label}
                     onPointerEnter={(event) => { if (event.pointerType === "mouse") onPrefetch(item.id) }}
                     onFocus={() => onPrefetch(item.id)}

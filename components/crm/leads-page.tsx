@@ -54,10 +54,12 @@ export function LeadsPage({ state }: { state: CrmState }) {
   // New sheet rows arrive while the page is open: ask the server to sync when due, then reload if anything was added.
   useEffect(() => {
     void load()
+    // Opening Leads marks new leads as seen (clears the bell and the menu badge).
+    void crmAction({ action: "leadsSeen" }).then(() => window.GROWIZ_REFRESH?.()).catch(() => undefined)
     let stopped = false
     const tick = async () => {
       if (document.visibilityState !== "visible") return
-      try { const result = await crmAction<{ added?: number }>({ action: "leadsSyncTick" }); if (!stopped && result.added) { void load(true); showToast(`${result.added} new lead${result.added === 1 ? "" : "s"} arrived.`) } } catch { /* offline: next tick */ }
+      try { const result = await crmAction<{ added?: number }>({ action: "leadsSyncTick" }); if (!stopped && result.added) { void load(true); void crmAction({ action: "leadsSeen" }).catch(() => undefined); showToast(`${result.added} new lead${result.added === 1 ? "" : "s"} arrived.`) } } catch { /* offline: next tick */ }
     }
     void tick()
     const timer = window.setInterval(() => void tick(), TICK_MS)
@@ -108,7 +110,7 @@ export function LeadsPage({ state }: { state: CrmState }) {
   }
 
   async function deleteLeads(ids: string[]) {
-    if (!ids.length || !await confirmAction({ title: `Delete ${ids.length} lead${ids.length === 1 ? "" : "s"}?`, message: "Deleted leads are removed from your pipeline and reports. Leads from a Google Sheet come back only if the row changes.", confirmLabel: "Delete", tone: "danger" })) return
+    if (!ids.length || !await confirmAction({ title: `Delete ${ids.length} lead${ids.length === 1 ? "" : "s"}?`, message: "Deleted leads are removed from your pipeline and reports, and won't be imported again.", confirmLabel: "Delete", tone: "danger" })) return
     try { await crmAction({ action: "leadDelete", ids }); setChecked([]); setSelectedId(""); await load(true); showToast("Deleted.") }
     catch (caught) { showToast(caught instanceof Error ? caught.message : "Leads could not be deleted.") }
   }

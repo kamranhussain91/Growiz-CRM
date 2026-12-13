@@ -111,6 +111,7 @@ export function MetaSyncSettingsCard({ state }: { state: CrmState }) {
     </div>
     {last?.error ? <p className="meta-error" role="alert">Last sync: {last.error}</p> : null}
     {error ? <p className="meta-error" role="alert">{error}</p> : null}
+    <SchedulerHealth lastCallAt={state.scheduler?.lastCallAt || 0} />
     <details className="meta-sync-scheduler">
       <summary>Keep syncing when nobody has the CRM open (free scheduler)</summary>
       <ol>
@@ -122,4 +123,15 @@ export function MetaSyncSettingsCard({ state }: { state: CrmState }) {
       </ol>
     </details>
   </section>
+}
+
+/** Shows whether cron-job.org is still calling the sync address (every 10 minutes keeps Meta and lead sheets fresh). */
+function SchedulerHealth({ lastCallAt }: { lastCallAt: number }) {
+  // eslint-disable-next-line react-hooks/purity -- a status line computed when the card renders
+  const minutes = lastCallAt ? Math.round((Date.now() - lastCallAt) / 60000) : -1
+  const ok = minutes >= 0 && minutes <= 20
+  return <p className={`scheduler-health ${ok ? "is-ok" : "is-warn"}`} role="status">
+    <span aria-hidden="true" />
+    {minutes < 0 ? "Scheduler: no call received yet. Set cron-job.org to call the sync address every 10 minutes." : ok ? `Scheduler working · last call ${minutes < 1 ? "just now" : `${minutes} min ago`}` : `Scheduler stopped? Last call ${minutes >= 120 ? `${Math.round(minutes / 60)} h` : `${minutes} min`} ago. Check the job in cron-job.org (every 10 minutes).`}
+  </p>
 }

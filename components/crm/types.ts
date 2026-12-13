@@ -84,6 +84,8 @@ export type CrmState = {
   }>
   passwordMode?: string
   accessRequests?: Array<{ id: string; created_at: number; actor: string; actor_name: string; role: string; record_name: string }>
+  leadInbox?: { unseen: number; latestAt: number }
+  scheduler?: { lastCallAt: number }
   meta?: { connected: boolean; sync?: CrmMetaSync }
 }
 

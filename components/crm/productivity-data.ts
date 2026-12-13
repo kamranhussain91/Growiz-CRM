@@ -14,6 +14,7 @@ export const notificationPreferenceLabels = [
   ["paymentReported", "Payment reported", "When a client reports a bank transfer."],
   ["paymentConfirmed", "Payment confirmed", "When a reported or online payment is confirmed."],
   ["meetingReminder", "Meeting reminders", "The day before a meeting you are invited to."],
+  ["newLeads", "New leads", "When new leads arrive in your Leads page (clients)."],
   ["recurringReminder", "Recurring expense reminders", "When a recurring expense is due again (admins)."],
 ] as const
 

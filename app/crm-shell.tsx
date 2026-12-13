@@ -157,7 +157,8 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
       const id = notice.reportId ? `payment-reported:${notice.record.id}:${notice.reportId}` : `attention:${notice.record.id}:${notice.label}`
       return { id, record: notice.record, label: notice.label, detail: notice.detail, createdAt: Date.now(), read: readIds.has(id), reportId: notice.reportId }
     })
-    return [...generated, ...extras].sort((left, right) => right.createdAt - left.createdAt).slice(0, 100)
+    const leadNotice: NotificationItem[] = crm.leadInbox?.unseen ? [{ id: `leads:${crm.leadInbox.latestAt}`, record: { id: "__leads__", kind: "leads", name: "Leads", data: {}, version: 0 } as unknown as CrmRecord, label: "New leads", detail: `${crm.leadInbox.unseen} new lead${crm.leadInbox.unseen === 1 ? "" : "s"} waiting in Leads`, createdAt: crm.leadInbox.latestAt, read: readIds.has(`leads:${crm.leadInbox.latestAt}`) }] : []
+    return [...leadNotice, ...generated, ...extras].sort((left, right) => right.createdAt - left.createdAt).slice(0, 100)
   }, [crm, notices])
   const overdueTasks = useMemo(() => crm?.records.filter(isOverdueTask).length || 0, [crm])
   const overdueInvoices = useMemo(() => crm?.records.filter(isOverdueInvoice).length || 0, [crm])
@@ -282,6 +283,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   }
 
   function openRecord(record: CrmRecord) {
+    if (record.id === "__leads__") { navigate("leads"); return }
     setSelectedRecord(record)
     if (record.kind === "invoice" && crm?.user.role === "client") {
       void crmAction({ action: "invoiceEvent", id: record.id, version: record.version, event: "viewed" }).then(() => window.GROWIZ_REFRESH?.()).catch(() => {})
@@ -327,7 +329,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   return (
     <div className={`crm-shell${!user && !locked ? " is-booting" : ""}`}>
       <a className="skip-link" href="#main-content">Skip to workspace</a>
-      {user ? <Sidebar user={user} activeRoute={route} collapsed={collapsed} mobileOpen={mobileOpen} overdueTasks={overdueTasks} overdueInvoices={overdueInvoices} onNavigate={navigate} onPrefetch={prefetchTab} onSignOut={signOut} /> : !locked ? <aside className="sidebar workspace-rail-placeholder" aria-hidden="true"><div className="sidebar-brand"><img src="/growiz-logo.png" alt="" width="720" height="173" /></div><div className="sidebar-nav workspace-nav-placeholder"><small className="nav-section-label">WORKSPACE</small><span /><span /><span /><span /><small className="nav-section-label">DELIVERY</small><span /><span /><span /></div></aside> : null}
+      {user ? <Sidebar user={user} activeRoute={route} collapsed={collapsed} mobileOpen={mobileOpen} overdueTasks={overdueTasks} overdueInvoices={overdueInvoices} newLeads={crm?.leadInbox?.unseen || 0} onNavigate={navigate} onPrefetch={prefetchTab} onSignOut={signOut} /> : !locked ? <aside className="sidebar workspace-rail-placeholder" aria-hidden="true"><div className="sidebar-brand"><img src="/growiz-logo.png" alt="" width="720" height="173" /></div><div className="sidebar-nav workspace-nav-placeholder"><small className="nav-section-label">WORKSPACE</small><span /><span /><span /><span /><small className="nav-section-label">DELIVERY</small><span /><span /><span /></div></aside> : null}
       <div className="workspace" inert={mobileOpen || undefined}>
         {user ? <TopBar
           user={user}

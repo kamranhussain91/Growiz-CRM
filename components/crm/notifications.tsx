@@ -111,7 +111,7 @@ export function NotificationPreferencesPage({ state }: { state: CrmState }) {
     <PageHeader eyebrow="GROWIZ MEDIA / PREFERENCES" title="Email notifications" description="Choose which workspace activity should send an email update." />
     <section className={`overview-panel ${styles.preferencesPanel}`} aria-labelledby="email-preferences-title">
       <div className="workflow-panel-heading"><div><h2 id="email-preferences-title">Activity updates</h2><p>Choose which workspace activity should send you an email. Your updates are delivered through the connected Resend service.</p></div></div>
-      <div className={styles.preferenceRows}>{notificationPreferenceLabels.filter(([key]) => canSeeBilling(state.user.role) || !BILLING_PREFERENCES.includes(key)).map(([key, label, description]) => <label className={styles.preferenceRow} key={key}>
+      <div className={styles.preferenceRows}>{notificationPreferenceLabels.filter(([key]) => (canSeeBilling(state.user.role) || !BILLING_PREFERENCES.includes(key)) && (key !== "newLeads" || state.user.role === "client")).map(([key, label, description]) => <label className={styles.preferenceRow} key={key}>
         <span><strong>{label}</strong><small>{description}</small></span>
         <input type="checkbox" checked={preferences[key] !== false} onChange={(event) => setPreferences((current) => ({ ...current, [key]: event.target.checked }))} aria-label={`Email me about ${label.toLowerCase()}`} />
       </label>)}</div>
