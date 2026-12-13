@@ -108,13 +108,17 @@ function ClientQuality({ clientId, clientName, range, onRange, serviceAccount, s
     <button className="lq-back" type="button" onClick={onBack}><ArrowLeft aria-hidden="true" /> All clients</button>
     <PageHeader eyebrow="LEAD QUALITY" title={clientName} description="Totals and percentages only. The client manages the leads themselves." actions={<DateRangeControl compact value={range.preset === "custom" ? range : { ...range, since: range.since || isoDay(-29), until: range.until || isoDay(0) }} onChange={onRange} />} />
     {error ? <EmptyState title="Lead quality could not be loaded" description={error} action={<button className="button-primary" type="button" onClick={() => void load()}>Try again</button>} /> : !stats || !t ? <div className="leads-skeleton" aria-busy="true"><span /><span /><span /><span /></div> : <>
-      <div className="leads-stats">
+      <div className="leads-stats is-stages">
         <StatCard label="Leads in CRM" value={t.total.toLocaleString()} detail={spend?.metaLeads ? `Meta reports ${spend.metaLeads.toLocaleString()} leads` : rangeLabel(range)} />
-        <StatCard label="Contacted" value={pct(t.contacted, t.total)} detail={`First reply ${minutesLabel(t.avgResponseMinutes)}`} tone={t.total && rate(t.contacted, t.total) < .6 ? "warning" : "default"} />
-        <StatCard label="Qualified" value={pct(t.qualified, t.total)} detail={spend ? `Cost per qualified ${costPer(spend.total, t.qualified)}` : `${plural(t.qualified, "lead")}`} tone="info" />
-        <StatCard label="Won" value={pct(t.won, t.total)} detail={spend ? `Cost per deal ${costPer(spend.total, t.won)}` : `${plural(t.won, "deal")}`} tone="success" />
-        <StatCard label="Lost" value={pct(t.lost, t.total)} detail={`${plural(t.lost, "lead")}`} />
-        <StatCard label="Junk · Duplicates" value={`${pct(t.junk, t.total)} · ${pct(t.duplicates, t.total)}`} detail={`${t.junk} junk · ${t.duplicates} repeat numbers`} tone={rate(t.junk, t.total) > .3 ? "danger" : "default"} />
+        <StatCard label="New · not contacted" value={pct(t.new, t.total)} detail={t.waiting24h ? `${plural(t.new, "lead")} · ${t.waiting24h} waiting 24h+` : plural(t.new, "lead")} tone={t.waiting24h ? "warning" : "default"} />
+        <StatCard label="Contacted" value={pct(t.contacted, t.total)} detail={`${plural(t.contacted, "lead")} · first reply ${minutesLabel(t.avgResponseMinutes)}`} tone={t.total && rate(t.contacted, t.total) < .6 ? "warning" : "default"} />
+        <StatCard label="Qualified" value={pct(t.qualified, t.total)} detail={spend ? `Cost per qualified ${costPer(spend.total, t.qualified)}` : plural(t.qualified, "lead")} tone="info" />
+        <StatCard label="Meeting stage" value={pct(t.byStage.meeting, t.total)} detail={plural(t.byStage.meeting, "lead")} tone="info" />
+        <StatCard label="Won" value={pct(t.won, t.total)} detail={spend ? `Cost per deal ${costPer(spend.total, t.won)}` : plural(t.won, "deal")} tone="success" />
+        <StatCard label="Lost" value={pct(t.lost, t.total)} detail={plural(t.lost, "lead")} tone={t.lost ? "danger" : "default"} />
+        <StatCard label="Not reachable" value={pct(t.unreachable, t.total)} detail={plural(t.unreachable, "lead")} tone={t.unreachable ? "warning" : "default"} />
+        <StatCard label="Junk" value={pct(t.junk, t.total)} detail={plural(t.junk, "lead")} tone={rate(t.junk, t.total) > .3 ? "danger" : "default"} />
+        <StatCard label="Duplicates" value={pct(t.duplicates, t.total)} detail={`${plural(t.duplicates, "repeat number")} in 30 days`} />
       </div>
 
       <div className="lq-grid">

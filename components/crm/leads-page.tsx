@@ -123,7 +123,6 @@ export function LeadsPage({ state }: { state: CrmState }) {
   if (error && !data) return <div className="leads-page"><PageHeader eyebrow="LEADS" title="Leads" /><EmptyState title="Leads could not be loaded" description={error} action={<button className="button-primary" type="button" onClick={() => void load()}>Try again</button>} /></div>
   if (!data) return <div className="leads-page"><PageHeader eyebrow="LEADS" title="Leads" description="Loading your leads…" /><div className="leads-skeleton" aria-busy="true"><span /><span /><span /><span /></div></div>
 
-  const connected = data.sources.length > 0
   return <div className="leads-page">
     <PageHeader eyebrow={`LEADS · ${state.records.find((record) => record.kind === "client" && record.id === state.user.client)?.name || "YOUR BUSINESS"}`.toUpperCase()} title="Leads" description="Every enquiry from your ads in one place. Call or WhatsApp, move each lead forward and never miss a follow-up."
       actions={<>
@@ -132,7 +131,6 @@ export function LeadsPage({ state }: { state: CrmState }) {
         <button className="button-primary" type="button" onClick={() => setDialog("add")}><Plus aria-hidden="true" /> Add lead</button>
       </>} />
 
-    {connected ? <p className="leads-source-line">{data.sources.map((source) => <span key={source.id} className="leads-source-chip">{SOURCE_LABEL[source.kind] || source.kind}{source.title ? ` · ${source.title}` : ""}</span>)}<span>New leads arrive automatically.</span></p> : null}
 
     <div className="leads-toolbar">
       <label className="leads-search"><Search aria-hidden="true" /><input type="search" placeholder="Search name, phone, email, campaign…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
@@ -143,13 +141,17 @@ export function LeadsPage({ state }: { state: CrmState }) {
       <button className={`leads-chip-toggle ${followUpsOnly ? "is-on" : ""}`} type="button" aria-pressed={followUpsOnly} onClick={() => setFollowUpsOnly(!followUpsOnly)}><CalendarClock aria-hidden="true" /> Follow-ups due{counts.overdueFollowUps ? <b>{counts.overdueFollowUps}</b> : null}</button>
     </div>
 
-    <div className="leads-stats">
-      <StatCard label="Total leads" value={counts.total.toLocaleString()} detail={rangeLabel(range)} />
-      <StatCard label="New · not contacted" value={counts.new.toLocaleString()} detail={counts.waiting24h ? `${counts.waiting24h} waiting over 24h` : "All caught up"} tone={counts.waiting24h ? "warning" : "default"} onClick={() => { setStageFilter("new") }} />
-      <StatCard label="Contacted" value={pct(counts.contacted, counts.total)} detail={`${plural(counts.contacted, "lead")} · first reply ${minutesLabel(counts.avgResponseMinutes)}`} />
-      <StatCard label="Qualified" value={pct(counts.qualified, counts.total)} detail={`${counts.qualified} interested or better`} tone="info" />
-      <StatCard label="Won" value={pct(counts.won, counts.total)} detail={counts.wonValue ? `${plural(counts.won, "deal")} · ${pkr(counts.wonValue)}` : `${plural(counts.won, "deal")}`} tone="success" onClick={() => setStageFilter("won")} />
-      <StatCard label="Lost · Junk" value={`${pct(counts.lost, counts.total)} · ${pct(counts.junk, counts.total)}`} detail={`${counts.lost} lost · ${counts.junk} junk`} tone={counts.junk / Math.max(1, counts.total) > 0.3 ? "danger" : "default"} />
+    <div className="leads-stats is-stages">
+      <StatCard label="Total leads" value={counts.total.toLocaleString()} detail={rangeLabel(range)} onClick={() => setStageFilter("")} />
+      <StatCard label="New · not contacted" value={counts.new.toLocaleString()} detail={counts.waiting24h ? `${counts.waiting24h} waiting over 24h` : `${pct(counts.new, counts.total)} of leads`} tone={counts.waiting24h ? "warning" : "default"} onClick={() => setStageFilter("new")} />
+      <StatCard label="Contacted" value={pct(counts.contacted, counts.total)} detail={`${plural(counts.contacted, "lead")} · first reply ${minutesLabel(counts.avgResponseMinutes)}`} onClick={() => setStageFilter("contacted")} />
+      <StatCard label="Qualified" value={pct(counts.qualified, counts.total)} detail={`${plural(counts.qualified, "lead")} interested or better`} tone="info" onClick={() => setStageFilter("interested")} />
+      <StatCard label={stageLabel("meeting", meetingLabel)} value={pct(counts.byStage.meeting, counts.total)} detail={plural(counts.byStage.meeting, "lead")} tone="info" onClick={() => setStageFilter("meeting")} />
+      <StatCard label="Won" value={pct(counts.won, counts.total)} detail={counts.wonValue ? `${plural(counts.won, "deal")} · ${pkr(counts.wonValue)}` : plural(counts.won, "deal")} tone="success" onClick={() => setStageFilter("won")} />
+      <StatCard label="Lost" value={pct(counts.lost, counts.total)} detail={plural(counts.lost, "lead")} tone={counts.lost ? "danger" : "default"} onClick={() => setStageFilter("lost")} />
+      <StatCard label="Not reachable" value={pct(counts.unreachable, counts.total)} detail={plural(counts.unreachable, "lead")} tone={counts.unreachable ? "warning" : "default"} onClick={() => setStageFilter("unreachable")} />
+      <StatCard label="Junk" value={pct(counts.junk, counts.total)} detail={plural(counts.junk, "lead")} tone={counts.junk / Math.max(1, counts.total) > 0.3 ? "danger" : "default"} onClick={() => setStageFilter("junk")} />
+      <StatCard label="Follow-ups due" value={counts.overdueFollowUps.toLocaleString()} detail={counts.overdueFollowUps ? "Overdue · tap to see them" : "Nothing overdue"} tone={counts.overdueFollowUps ? "danger" : "default"} onClick={() => setFollowUpsOnly(true)} />
     </div>
 
     <section className="overview-panel leads-panel">
@@ -157,7 +159,7 @@ export function LeadsPage({ state }: { state: CrmState }) {
         <div><h2>{filtered.length.toLocaleString()} lead{filtered.length === 1 ? "" : "s"}</h2><p>{view === "board" ? "Drag a card to change its stage, or open it to call, WhatsApp and add notes." : "Tick leads to update several at once."}</p></div>
         <div className="view-toggle" role="group" aria-label="Leads view"><button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}><LayoutGrid aria-hidden="true" /> Board</button><button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}><List aria-hidden="true" /> Table</button></div>
       </div>
-      {!leads.length ? <EmptyState title="No leads yet" description={connected ? "Your lead sheet is connected. New enquiries will appear here automatically." : "Add a lead, import a CSV, or ask your Growiz team to connect your lead form sheet."} action={<button className="button-primary" type="button" onClick={() => setDialog("add")}>Add your first lead</button>} />
+      {!leads.length ? <EmptyState title="No leads yet" description="Add a lead or import a CSV. Leads from your ad forms appear here once your Growiz team connects them." action={<button className="button-primary" type="button" onClick={() => setDialog("add")}>Add your first lead</button>} />
         : !filtered.length ? <EmptyState title="No leads match these filters" description="Clear a filter or widen the date range." />
           : view === "board" ? <LeadBoard leads={filtered} meetingLabel={meetingLabel} onOpen={setSelectedId} onMove={moveStage} />
             : <LeadTable leads={filtered} meetingLabel={meetingLabel} checked={checked} onCheck={setChecked} onOpen={setSelectedId} onBulkStage={bulkStage} onDelete={() => void deleteLeads(checked)} onExport={() => exportCsv(filtered.filter((lead) => checked.includes(lead.id)))} />}
@@ -266,8 +268,8 @@ function LeadDrawer({ lead, meetingLabel, lostReasons, onClose, onSave, onDelete
             <small>Received {new Date(lead.leadAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })} · {ago(lead.leadAt)}</small>
           </div>
           <div className="lead-contact-actions">
-            {lead.phone ? <a className="button-primary" href={`tel:+${lead.phone}`} onClick={() => contact("call")}><Phone aria-hidden="true" /> Call</a> : null}
-            {lead.phone ? <a className="lead-whatsapp-button" href={whatsappLink(lead)} target="_blank" rel="noreferrer" onClick={() => contact("whatsapp")}><MessageCircle aria-hidden="true" /> WhatsApp</a> : null}
+            {lead.phone ? <a className="button-primary" href={`tel:${lead.phone.startsWith("0") ? lead.phone : "+" + lead.phone}`} onClick={() => contact("call")}><Phone aria-hidden="true" /> Call</a> : null}
+            {lead.phone && !lead.phone.startsWith("0") ? <a className="lead-whatsapp-button" href={whatsappLink(lead)} target="_blank" rel="noreferrer" onClick={() => contact("whatsapp")}><MessageCircle aria-hidden="true" /> WhatsApp</a> : null}
             {lead.email ? <a className="button-secondary" href={`mailto:${lead.email}`} onClick={() => contact("email")}><Mail aria-hidden="true" /> Email</a> : null}
           </div>
         </section>

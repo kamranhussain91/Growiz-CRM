@@ -55,7 +55,8 @@ export function stageLabel(stage: LeadStage, meetingLabel = "Meeting") {
   return ({ new: "New", contacted: "Contacted", interested: "Interested", meeting: meetingLabel, won: "Won", lost: "Lost", unreachable: "Not reachable", junk: "Junk" } as const)[stage] || stage
 }
 
-export const SOURCE_LABEL: Record<string, string> = { sheet: "Google Sheet", csv: "CSV import", manual: "Added manually", meta: "Meta lead form" }
+// Client-facing names: the client sees where a lead came from, not how the agency connected it.
+export const SOURCE_LABEL: Record<string, string> = { sheet: "Ad lead form", meta: "Ad lead form", csv: "CSV import", manual: "Added manually" }
 
 /** Same "reached at least" rules as the server, so the client's numbers match what the team sees. */
 export function countLeads(leads: Lead[], now = Date.now()): LeadCounts {
