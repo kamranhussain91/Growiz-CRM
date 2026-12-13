@@ -262,3 +262,19 @@ td .lead-badge { margin-left: 6px; }
   .lead-quality-toolbar select { width: 100%; min-width: 0; }
   .lq-client-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.lead-quality-toolbar .leads-search { flex: 0 1 280px; min-width: 200px; }
+.lead-quality-toolbar select { max-width: 240px; }
+.lead-quality-toolbar .date-range-control { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.lead-quality-toolbar .date-range-control input { min-height: 36px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); padding: 0 10px; color: var(--foreground); font: inherit; font-size: 13.5px; }
+.lq-clear { min-height: 34px; border: 0; background: none; padding: 0 6px; color: var(--primary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.lq-clear:hover { text-decoration: underline; }
+@media (max-width: 700px) { .lead-quality-toolbar select { max-width: none; } .lead-quality-toolbar .date-range-control { grid-column: 1 / -1; } .lead-quality-toolbar .leads-search { min-width: 0; } }
+.lead-quality-toolbar .date-range-control label { display: contents; }
+.lead-quality-toolbar .date-range-control select { min-height: 36px; border: 1px solid var(--border); border-radius: 9px; background: var(--card); padding: 0 10px; color: var(--foreground); font: inherit; font-size: 13.5px; font-weight: 400; }
+@media (max-width: 700px) {
+  .lead-quality-toolbar > select[aria-label="Client"] { grid-column: 1 / -1; }
+  .lead-quality-toolbar .date-range-control { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lead-quality-toolbar .date-range-control select { grid-column: 1 / -1; width: 100%; }
+  .lead-quality-toolbar .date-range-control input { width: 100%; min-width: 0; }
+  .lq-clear { justify-self: start; }
+}

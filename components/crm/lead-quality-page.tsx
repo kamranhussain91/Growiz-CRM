@@ -39,6 +39,7 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
   const [error, setError] = useState("")
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState("leads")
+  const [clientFilter, setClientFilter] = useState("")
   const [view, setView] = useState<"grid" | "table">(() => { try { return localStorage.getItem("growiz-lead-quality-view") === "table" ? "table" : "grid" } catch { return "grid" } })
   useEffect(() => { try { localStorage.setItem("growiz-lead-quality-view", view) } catch { /* private mode */ } }, [view])
   const [clientId, setClientId] = useState(() => (typeof window !== "undefined" && window.GROWIZ_CLIENT_FILTER) || "")
@@ -54,15 +55,17 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
 
   if (clientId) return <ClientQuality clientId={clientId} clientName={clients.find((client) => client.id === clientId)?.name || "Client"} range={range} onRange={setRange} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onBack={() => { setClientId(""); void loadOverview() }} />
 
-  const totals = (rows || []).reduce((sum, row) => ({ total: sum.total + row.total, contacted: sum.contacted + row.contacted, qualified: sum.qualified + row.qualified, won: sum.won + row.won, junk: sum.junk + row.junk, lost: sum.lost + row.lost, waiting: sum.waiting + row.waiting24h }), { total: 0, contacted: 0, qualified: 0, won: 0, junk: 0, lost: 0, waiting: 0 })
   const term = query.trim().toLowerCase()
-  const shown = (rows || []).filter((row) => !term || row.name.toLowerCase().includes(term)).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "junk" ? rate(b.junk, b.total) - rate(a.junk, a.total) || b.total - a.total : sort === "qualified" ? rate(b.qualified, b.total) - rate(a.qualified, a.total) || b.total - a.total : b.total - a.total || a.name.localeCompare(b.name))
+  const shown = (rows || []).filter((row) => (!clientFilter || row.client === clientFilter) && (!term || row.name.toLowerCase().includes(term))).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "junk" ? rate(b.junk, b.total) - rate(a.junk, a.total) || b.total - a.total : sort === "qualified" ? rate(b.qualified, b.total) - rate(a.qualified, a.total) || b.total - a.total : b.total - a.total || a.name.localeCompare(b.name))
+  const totals = shown.reduce((sum, row) => ({ total: sum.total + row.total, contacted: sum.contacted + row.contacted, qualified: sum.qualified + row.qualified, won: sum.won + row.won, junk: sum.junk + row.junk, lost: sum.lost + row.lost, waiting: sum.waiting + row.waiting24h }), { total: 0, contacted: 0, qualified: 0, won: 0, junk: 0, lost: 0, waiting: 0 })
   const sourceLabel = (row: OverviewRow) => row.sources ? (row.sourceErrors ? "Needs attention" : `Sheet · ${ago(row.lastSyncedAt)}`) : "Not connected"
   return <div className="lead-quality-page">
     <PageHeader eyebrow="DELIVERY" title="Lead Quality" />
     <div className="lead-quality-toolbar">
       <label className="leads-search"><Search aria-hidden="true" /><input type="search" placeholder="Search clients…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-      <DateRangeControl compact value={range} onChange={setRange} />
+      <select aria-label="Client" value={clientFilter} onChange={(event) => setClientFilter(event.target.value)}><option value="">All clients</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select>
+      <DateRangeControl compact value={range.preset === "custom" ? range : { ...range, since: range.since || isoDay(-29), until: range.until || isoDay(0) }} onChange={setRange} />
+      {clientFilter || query || range.preset !== "maximum" ? <button className="lq-clear" type="button" onClick={() => { setClientFilter(""); setQuery(""); setRange(DEFAULT_RANGE) }}>Clear filters</button> : null}
       <select aria-label="Sort clients" value={sort} onChange={(event) => setSort(event.target.value)}><option value="leads">Most leads</option><option value="qualified">Best qualified %</option><option value="junk">Highest junk %</option><option value="name">Name A–Z</option></select>
       <div className="view-toggle" role="group" aria-label="Clients view"><button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid aria-hidden="true" /> Grid</button><button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}><List aria-hidden="true" /> Table</button></div>
     </div>
