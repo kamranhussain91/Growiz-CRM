@@ -278,3 +278,11 @@ td .lead-badge { margin-left: 6px; }
   .lead-quality-toolbar .date-range-control input { width: 100%; min-width: 0; }
   .lq-clear { justify-self: start; }
 }
+/* Client lead views: Performance | Lead Connectivity (owner/admin) */
+.lq-tabs { display: flex; gap: 4px; margin: -6px 0 16px; border-bottom: 1px solid var(--border); }
+.lq-tabs button { position: relative; min-height: 38px; border: 0; background: none; padding: 0 14px; color: var(--muted-foreground); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.lq-tabs button:hover { color: var(--foreground); }
+.lq-tabs button[aria-selected="true"] { color: var(--primary); font-weight: 650; }
+.lq-tabs button[aria-selected="true"]::after { content: ""; position: absolute; right: 10px; bottom: -1px; left: 10px; height: 2px; border-radius: 2px; background: var(--primary); }
+.lq-connect-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 700px) { .lq-connect-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lq-tabs button { flex: 1; padding: 0 6px; } }

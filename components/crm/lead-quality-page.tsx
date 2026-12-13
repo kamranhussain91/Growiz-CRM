@@ -31,6 +31,7 @@ function tone(value: number, good: number, bad: number, higherIsBetter = true) {
 }
 
 export function LeadQualityPage({ state }: { state: CrmState }) {
+  const isAdmin = state.user.role === "owner" || state.user.role === "admin"
   const clients = useMemo(() => state.records.filter((record) => record.kind === "client").sort((a, b) => a.name.localeCompare(b.name)), [state.records])
   const [range, setRange] = useState<DateRangeValue>(DEFAULT_RANGE)
   const [rows, setRows] = useState<OverviewRow[] | null>(null)
@@ -53,7 +54,7 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
   }, [clients, range])
   useEffect(() => { if (range.preset !== "custom" || (range.since && range.until)) void loadOverview() }, [loadOverview, range])
 
-  if (clientId) return <ClientQuality clientId={clientId} clientName={clients.find((client) => client.id === clientId)?.name || "Client"} range={range} onRange={setRange} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onBack={() => { setClientId(""); void loadOverview() }} />
+  if (clientId) return <ClientQuality isAdmin={isAdmin} clientId={clientId} clientName={clients.find((client) => client.id === clientId)?.name || "Client"} range={range} onRange={setRange} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onBack={() => { setClientId(""); void loadOverview() }} />
 
   const term = query.trim().toLowerCase()
   const shown = (rows || []).filter((row) => (!clientFilter || row.client === clientFilter) && (!term || row.name.toLowerCase().includes(term))).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "junk" ? rate(b.junk, b.total) - rate(a.junk, a.total) || b.total - a.total : sort === "qualified" ? rate(b.qualified, b.total) - rate(a.qualified, a.total) || b.total - a.total : b.total - a.total || a.name.localeCompare(b.name))
@@ -79,10 +80,10 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
         <StatCard label="Waiting 24h+" value={totals.waiting.toLocaleString()} detail="New leads not contacted" tone={totals.waiting ? "warning" : "default"} />
       </div>
       <section className="overview-panel">
-        <div className="overview-panel-heading"><div><h2>Clients <span className="lq-count">{shown.length}</span></h2><p>Select a client to see quality by campaign and ad, and to connect their lead sheet.</p></div></div>
+        <div className="overview-panel-heading"><div><h2>Clients <span className="lq-count">{shown.length}</span></h2><p>Select a client to see quality by campaign and ad{isAdmin ? ", and to manage its lead connectivity" : ""}.</p></div></div>
         {!rows.length ? <EmptyState title="No clients yet" description="Clients assigned to you will appear here." /> : !shown.length ? <EmptyState title="No clients match" description="Clear the search to see every client." /> : view === "grid" ? <div className="lq-client-grid">
           {shown.map((row) => <button key={row.client} type="button" className="lq-client-card" onClick={() => setClientId(row.client)} aria-label={`Open lead quality for ${row.name}`}>
-            <span className="lq-client-head"><strong>{row.name}</strong><span className={`lq-source-pill ${row.sources ? (row.sourceErrors ? "is-error" : "is-on") : ""}`}>{sourceLabel(row)}</span></span>
+            <span className="lq-client-head"><strong>{row.name}</strong>{isAdmin ? <span className={`lq-source-pill ${row.sources ? (row.sourceErrors ? "is-error" : "is-on") : ""}`}>{sourceLabel(row)}</span> : null}</span>
             <span className="lq-client-total"><b>{row.total.toLocaleString()}</b> {row.total === 1 ? "lead" : "leads"}</span>
             <span className="lq-stage-bar" aria-hidden="true">{row.total ? (["new", "contacted", "interested", "meeting", "won", "lost", "unreachable", "junk"] as const).map((stage) => row.byStage[stage] ? <span key={stage} className={`stage-${stage}`} style={{ width: `${rate(row.byStage[stage], row.total) * 100}%` }} /> : null) : null}</span>
             <span className="lq-client-metrics">
@@ -96,7 +97,7 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
             <span className="lq-client-foot"><span className={row.waiting24h ? "lq-warn" : ""}>{row.waiting24h ? `${row.waiting24h} waiting 24h+` : "No one waiting"}</span><span className="lq-open">Open <ChevronRight aria-hidden="true" /></span></span>
           </button>)}
         </div> : <div className="lq-table-wrap"><table className="lq-table">
-          <thead><tr><th>Client</th><th>Leads</th><th>Contacted</th><th>Qualified</th><th>Won</th><th>Lost</th><th>Junk</th><th>First reply</th><th>Waiting 24h+</th><th>Lead source</th></tr></thead>
+          <thead><tr><th>Client</th><th>Leads</th><th>Contacted</th><th>Qualified</th><th>Won</th><th>Lost</th><th>Junk</th><th>First reply</th><th>Waiting 24h+</th>{isAdmin ? <th>Lead source</th> : null}</tr></thead>
           <tbody>{shown.map((row) => <tr key={row.client} className="is-clickable" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") setClientId(row.client) }} onClick={() => setClientId(row.client)}>
             <td><strong>{row.name}</strong></td>
             <td>{row.total.toLocaleString()}</td>
@@ -107,7 +108,7 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
             <td className={row.total ? tone(rate(row.junk, row.total), .15, .3, false) : ""}>{pct(row.junk, row.total)}</td>
             <td className={row.avgResponseMinutes === null ? "" : tone(row.avgResponseMinutes, 60, 180, false)}>{minutesLabel(row.avgResponseMinutes)}</td>
             <td className={row.waiting24h ? "lq-warn" : ""}>{row.waiting24h}</td>
-            <td><span className={row.sourceErrors ? "lq-bad" : row.sources ? "" : "lq-hint"}>{sourceLabel(row)}</span></td>
+            {isAdmin ? <td><span className={row.sourceErrors ? "lq-bad" : row.sources ? "" : "lq-hint"}>{sourceLabel(row)}</span></td> : null}
           </tr>)}</tbody>
         </table></div>}
       </section>
@@ -115,10 +116,11 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
   </div>
 }
 
-function ClientQuality({ clientId, clientName, range, onRange, serviceAccount, sheetsReady, onBack }: { clientId: string; clientName: string; range: DateRangeValue; onRange: (next: DateRangeValue) => void; serviceAccount: string; sheetsReady: boolean; onBack: () => void }) {
+function ClientQuality({ isAdmin, clientId, clientName, range, onRange, serviceAccount, sheetsReady, onBack }: { isAdmin: boolean; clientId: string; clientName: string; range: DateRangeValue; onRange: (next: DateRangeValue) => void; serviceAccount: string; sheetsReady: boolean; onBack: () => void }) {
   const [stats, setStats] = useState<Stats | null>(null)
   const [error, setError] = useState("")
   const [groupBy, setGroupBy] = useState<"campaigns" | "ads">("campaigns")
+  const [tab, setTab] = useState<"performance" | "connectivity">("performance")
   const load = useCallback(async () => {
     try { setStats(await crmAction<Stats & { ok?: boolean }>({ action: "leadStats", client: clientId, ...rangeParams(range) })); setError("") }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Lead quality could not be loaded.") }
@@ -136,7 +138,8 @@ function ClientQuality({ clientId, clientName, range, onRange, serviceAccount, s
   return <div className="lead-quality-page">
     <button className="lq-back" type="button" onClick={onBack}><ArrowLeft aria-hidden="true" /> All clients</button>
     <PageHeader eyebrow="LEAD QUALITY" title={clientName} actions={<DateRangeControl compact value={range.preset === "custom" ? range : { ...range, since: range.since || isoDay(-29), until: range.until || isoDay(0) }} onChange={onRange} />} />
-    {error ? <EmptyState title="Lead quality could not be loaded" description={error} action={<button className="button-primary" type="button" onClick={() => void load()}>Try again</button>} /> : !stats || !t ? <div className="leads-skeleton" aria-busy="true"><span /><span /><span /><span /></div> : <>
+    {isAdmin ? <div className="lq-tabs" role="tablist" aria-label="Client lead views"><button type="button" role="tab" aria-selected={tab === "performance"} onClick={() => setTab("performance")}>Performance</button><button type="button" role="tab" aria-selected={tab === "connectivity"} onClick={() => setTab("connectivity")}>Lead Connectivity</button></div> : null}
+    {tab === "connectivity" && isAdmin ? <LeadConnectivity clientId={clientId} sources={stats?.sources || []} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onChanged={() => void load()} /> : error ? <EmptyState title="Lead quality could not be loaded" description={error} action={<button className="button-primary" type="button" onClick={() => void load()}>Try again</button>} /> : !stats || !t ? <div className="leads-skeleton" aria-busy="true"><span /><span /><span /><span /></div> : <>
       <div className="leads-stats is-stages">
         <StatCard label="Leads in CRM" value={t.total.toLocaleString()} detail={spend?.metaLeads ? `Meta reports ${spend.metaLeads.toLocaleString()} leads` : rangeLabel(range)} />
         <StatCard label="New · not contacted" value={pct(t.new, t.total)} detail={t.waiting24h ? `${plural(t.new, "lead")} · ${t.waiting24h} waiting 24h+` : plural(t.new, "lead")} tone={t.waiting24h ? "warning" : "default"} />
@@ -150,8 +153,7 @@ function ClientQuality({ clientId, clientName, range, onRange, serviceAccount, s
         <StatCard label="Duplicates" value={pct(t.duplicates, t.total)} detail={`${plural(t.duplicates, "repeat number")} in 30 days`} />
       </div>
 
-      <div className="lq-grid">
-        <section className="overview-panel">
+      <section className="overview-panel">
           <div className="overview-panel-heading"><div><h2>Funnel</h2><p>Share of leads that reached each step{spend ? ` · ad spend ${money(spend.total || 0)}` : ""}.</p></div></div>
           <div className="lq-funnel">
             {[["Leads", t.total, "#7F5AFF"], ["Contacted", t.contacted, "#0ea5e9"], ["Qualified", t.qualified, "#6340D3"], ["Won", t.won, "#16a34a"], ["Lost", t.lost, "#dc2626"], ["Not reachable", t.unreachable, "#d97706"], ["Junk", t.junk, "#475569"]].map(([label, value, color]) => <div className="lq-funnel-row" key={String(label)}>
@@ -161,8 +163,6 @@ function ClientQuality({ clientId, clientName, range, onRange, serviceAccount, s
           {t.waiting24h || t.overdueFollowUps ? <p className="lq-hint" style={{ marginTop: 12 }}>{t.waiting24h ? `${t.waiting24h} new lead${t.waiting24h === 1 ? " is" : "s are"} waiting over 24 hours. ` : ""}{t.overdueFollowUps ? `${t.overdueFollowUps} follow-up${t.overdueFollowUps === 1 ? " is" : "s are"} overdue.` : ""} Worth a reminder to the client: slow follow-up lowers quality more than the ads do.</p> : null}
           {stats.spend?.error ? <p className="lq-hint" style={{ marginTop: 12 }}>Ad spend unavailable: {stats.spend.error}</p> : null}
         </section>
-        <LeadSources clientId={clientId} sources={stats.sources} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onChanged={() => void load()} />
-      </div>
 
       <section className="overview-panel">
         <div className="overview-panel-heading"><div><h2>Quality by {groupBy === "campaigns" ? "campaign" : "ad"}</h2><p>Scale what brings qualified leads and deals; fix or pause what brings junk.</p></div>
@@ -187,6 +187,32 @@ function ClientQuality({ clientId, clientName, range, onRange, serviceAccount, s
       </section>
     </>}
   </div>
+}
+
+function LeadConnectivity({ clientId, sources, serviceAccount, sheetsReady, onChanged }: { clientId: string; sources: LeadSourceInfo[]; serviceAccount: string; sheetsReady: boolean; onChanged: () => void }) {
+  const healthy = sources.filter((source) => source.status !== "error" && !source.lastError).length
+  const last = Math.max(0, ...sources.map((source) => source.lastSyncedAt))
+  return <>
+    <div className="leads-stats lq-connect-stats">
+      <StatCard label="Connected sources" value={sources.length.toLocaleString()} detail={sources.length ? `${healthy} working · ${sources.length - healthy} need attention` : "Nothing connected yet"} tone={sources.length && healthy < sources.length ? "danger" : sources.length ? "success" : "default"} />
+      <StatCard label="Last sync" value={last ? ago(last) : "—"} detail="Every 10 minutes, automatically" />
+      <StatCard label="Rows read" value={sources.reduce((sum, source) => sum + source.lastCount, 0).toLocaleString()} detail="Across all connected tabs" />
+      <StatCard label="Google Sheets" value={sheetsReady ? "Ready" : "Not set up"} detail={sheetsReady ? "Service account active" : "Add GOOGLE_SERVICE_ACCOUNT_JSON"} tone={sheetsReady ? "success" : "warning"} />
+    </div>
+    <div className="lq-grid">
+      <LeadSources clientId={clientId} sources={sources} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onChanged={onChanged} />
+      <section className="overview-panel">
+        <div className="overview-panel-heading"><div><h2>How to connect</h2><p>Only the owner and admins see this tab. The client never sees which sheet feeds their pipeline.</p></div></div>
+        <ol className="lq-steps">
+          <li>Open the client&apos;s leads spreadsheet → <strong>Share</strong> → add this email as <strong>Viewer</strong>:
+            <div className="lq-copy"><code>{serviceAccount || "Service account not configured"}</code><button className="button-secondary" type="button" onClick={() => { void navigator.clipboard?.writeText(serviceAccount); showToast("Email copied.") }}><Copy aria-hidden="true" style={{ width: 13, height: 13 }} /> Copy</button></div></li>
+          <li>Click <strong>Connect sheet</strong>, paste the link and click <strong>Check sheet</strong>.</li>
+          <li>Choose the <strong>tab</strong> (a spreadsheet with several tabs shows a dropdown; a link ending in #gid picks that tab).</li>
+          <li>Match the columns, then <strong>Connect &amp; import</strong>. Each tab you connect syncs on its own.</li>
+        </ol>
+      </section>
+    </div>
+  </>
 }
 
 function LeadSources({ clientId, sources, serviceAccount, sheetsReady, onChanged }: { clientId: string; sources: LeadSourceInfo[]; serviceAccount: string; sheetsReady: boolean; onChanged: () => void }) {
