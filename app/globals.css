@@ -1236,7 +1236,7 @@ body.sidebar-collapsed .workspace { margin-left: 82px; }
 .sidebar-nav .nav-item.on { background: #2D253E; color: #fff; font-weight: 600; }
 .sidebar-nav .nav-item.on::before { position: absolute; inset: 9px auto 9px 0; width: 3px; border-radius: 0 3px 3px 0; background: #7F5AFF; content: ""; }
 .sidebar-nav .nav-item svg { width: 18px; height: 18px; flex: 0 0 18px; }
-.sidebar-nav .nav-item span:not(.nav-count) { overflow: hidden; flex: 1; text-overflow: ellipsis; white-space: nowrap; }
+.sidebar-nav .nav-item span:not(.nav-count) { overflow: hidden; flex: 1; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .nav-count { display: grid; min-width: 20px; height: 20px; place-items: center; border-radius: 999px; background: color-mix(in srgb, var(--danger) 18%, transparent); padding: 0 5px; color: #FF9AA4; font-size: 10px; font-weight: 700; }
 .sidebar-profile { gap: 10px; margin: 0 12px; padding: 14px 2px 16px; border-color: #2B2734; }
 .profile-avatar { width: 34px; height: 34px; border: 1px solid #4B4260; border-radius: 50%; background: #2D253E; color: #D1CCDF; font-size: 11px; }

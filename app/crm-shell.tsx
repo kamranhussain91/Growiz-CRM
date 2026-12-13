@@ -75,11 +75,11 @@ const routeLabels: Record<string, string> = {
   campaign: "Campaigns",
   "creatives-assets": "Creatives & Assets",
   finance: "Finance",
-  member: "People & access",
+  member: "People & Access",
   preferences: "Email notification preferences",
   settings: "Settings",
   leads: "Leads",
-  "lead-quality": "Lead quality",
+  "lead-quality": "Lead Quality",
 }
 
 function dateKey() {
@@ -202,7 +202,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v10"
+    script.src = "/ui.mjs?v=crm-workspace-v11"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 
@@ -308,7 +308,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
     await window.GROWIZ_REFRESH?.()
   }, [])
 
-  const activeLabel = route === "client" && crm?.user.role === "client" ? "My business" : routeLabels[route] || "Workspace"
+  const activeLabel = route === "client" && crm?.user.role === "client" ? "My Business" : routeLabels[route] || "Workspace"
   const user = crm?.user
   const linkedBillingClient = selectedRecord?.kind === "invoice" ? crm?.records.find((item) => item.kind === "client" && item.id === selectedRecord.client) : undefined
   const showOverview = Boolean(crm && route === "overview" && !locked)

@@ -292,7 +292,7 @@ function OwnerOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }
               </div>
               <span className="workload-percent">{member.percent}%</span>
             </div>
-          ))}</div> : <EmptyState title="No team members yet" description="Add team members, designers or video editors in People & access." />}
+          ))}</div> : <EmptyState title="No team members yet" description="Add team members, designers or video editors in People & Access." />}
         </Panel>
         <Panel title="Recent records" detail="Latest workspace updates" action={<button type="button" className="inline-action" onClick={() => onNavigate("task")}>Open tasks</button>}>
           {recentRecords.length ? <div className="overview-record-list">{recentRecords.map((record) => <RecordLine key={record.id} record={record} onOpen={onOpenRecord} />)}</div> : <EmptyState title="No activity yet" description="New workspace records will appear here." />}

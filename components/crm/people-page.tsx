@@ -184,7 +184,7 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
     : ""
 
   return <div className="overview-page workflow-page">
-    <PageHeader eyebrow="GROWIZ MEDIA / ACCESS" title="People & access" description="Manage workspace members, client access, and account security." actions={<div className={styles.headerActions}><button className="button-secondary" type="button" onClick={() => openNew(false)}><Plus aria-hidden="true" /> Grant access</button><button className="button-primary" type="button" onClick={() => openNew(true)}><Plus aria-hidden="true" /> Invite by email</button></div>} />
+    <PageHeader eyebrow="GROWIZ MEDIA / ACCESS" title="People & Access" description="Manage workspace members, client access, and account security." actions={<div className={styles.headerActions}><button className="button-secondary" type="button" onClick={() => openNew(false)}><Plus aria-hidden="true" /> Grant access</button><button className="button-primary" type="button" onClick={() => openNew(true)}><Plus aria-hidden="true" /> Invite by email</button></div>} />
 
     {(state.accessRequests || []).length ? <section className="overview-panel workflow-panel access-requests" aria-labelledby="access-requests-title">
       <div className="workflow-panel-heading"><div><h2 id="access-requests-title">Access requests</h2><p>Team members asking to be added to a client (last 30 days).</p></div></div>

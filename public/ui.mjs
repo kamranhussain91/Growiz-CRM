@@ -55,7 +55,7 @@ icons.finance=icons.bank;
 
 const roleIcons = {owner:svgIcon('<path d="m12 3 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z"/>'),admin:icons.member,team:svgIcon('<circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/>'),client:icons.client,finance:icons.bank};
 
-const names={overview:'Overview',finance:'Finance',member:'People & access',settings:'Settings','creatives-assets':'Creatives & Assets',leads:'Leads','lead-quality':'Lead quality',...Object.fromEntries(Object.entries(types).map(([k,v])=>[k,v[0]]))};
+const names={overview:'Overview',finance:'Finance',member:'People & Access',settings:'Settings','creatives-assets':'Creatives & Assets',leads:'Leads','lead-quality':'Lead Quality',...Object.fromEntries(Object.entries(types).map(([k,v])=>[k,v[0]]))};
 
 const rows=k=>state.records.filter(r=>r.kind===k),find=id=>state.records.find(r=>r.id===id),admin=()=>adminRoles.includes(state.user.role);
 

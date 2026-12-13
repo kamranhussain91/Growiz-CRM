@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ArrowLeft, Copy, Link2, LockKeyhole, RefreshCw, Sheet, Trash2 } from "lucide-react"
+import { ArrowLeft, ChevronRight, Copy, LayoutGrid, Link2, List, RefreshCw, Search, Sheet, Trash2 } from "lucide-react"
 import type { CrmState } from "./types"
 import { crmAction } from "./client-api"
 import { confirmAction } from "./confirm-dialog"
@@ -37,6 +37,10 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
   const [serviceAccount, setServiceAccount] = useState("")
   const [sheetsReady, setSheetsReady] = useState(true)
   const [error, setError] = useState("")
+  const [query, setQuery] = useState("")
+  const [sort, setSort] = useState("leads")
+  const [view, setView] = useState<"grid" | "table">(() => { try { return localStorage.getItem("growiz-lead-quality-view") === "table" ? "table" : "grid" } catch { return "grid" } })
+  useEffect(() => { try { localStorage.setItem("growiz-lead-quality-view", view) } catch { /* private mode */ } }, [view])
   const [clientId, setClientId] = useState(() => (typeof window !== "undefined" && window.GROWIZ_CLIENT_FILTER) || "")
 
   const loadOverview = useCallback(async () => {
@@ -51,10 +55,17 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
   if (clientId) return <ClientQuality clientId={clientId} clientName={clients.find((client) => client.id === clientId)?.name || "Client"} range={range} onRange={setRange} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onBack={() => { setClientId(""); void loadOverview() }} />
 
   const totals = (rows || []).reduce((sum, row) => ({ total: sum.total + row.total, contacted: sum.contacted + row.contacted, qualified: sum.qualified + row.qualified, won: sum.won + row.won, junk: sum.junk + row.junk, lost: sum.lost + row.lost, waiting: sum.waiting + row.waiting24h }), { total: 0, contacted: 0, qualified: 0, won: 0, junk: 0, lost: 0, waiting: 0 })
+  const term = query.trim().toLowerCase()
+  const shown = (rows || []).filter((row) => !term || row.name.toLowerCase().includes(term)).sort((a, b) => sort === "name" ? a.name.localeCompare(b.name) : sort === "junk" ? rate(b.junk, b.total) - rate(a.junk, a.total) || b.total - a.total : sort === "qualified" ? rate(b.qualified, b.total) - rate(a.qualified, a.total) || b.total - a.total : b.total - a.total || a.name.localeCompare(b.name))
+  const sourceLabel = (row: OverviewRow) => row.sources ? (row.sourceErrors ? "Needs attention" : `Sheet · ${ago(row.lastSyncedAt)}`) : "Not connected"
   return <div className="lead-quality-page">
-    <PageHeader eyebrow="DELIVERY" title="Lead quality" description="How each client's leads convert: contacted, qualified, won, lost and junk. Use it to judge ads by lead quality, not just cost per lead." />
-    <p className="lead-quality-privacy"><LockKeyhole aria-hidden="true" />Only totals and percentages are shown here. Lead names, phone numbers and answers stay private to each client.</p>
-    <div className="lead-quality-toolbar"><DateRangeControl value={range} onChange={setRange} /></div>
+    <PageHeader eyebrow="DELIVERY" title="Lead Quality" />
+    <div className="lead-quality-toolbar">
+      <label className="leads-search"><Search aria-hidden="true" /><input type="search" placeholder="Search clients…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+      <DateRangeControl compact value={range} onChange={setRange} />
+      <select aria-label="Sort clients" value={sort} onChange={(event) => setSort(event.target.value)}><option value="leads">Most leads</option><option value="qualified">Best qualified %</option><option value="junk">Highest junk %</option><option value="name">Name A–Z</option></select>
+      <div className="view-toggle" role="group" aria-label="Clients view"><button type="button" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid aria-hidden="true" /> Grid</button><button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}><List aria-hidden="true" /> Table</button></div>
+    </div>
     {error ? <EmptyState title="Lead quality could not be loaded" description={error} action={<button className="button-primary" type="button" onClick={() => void loadOverview()}>Try again</button>} /> : !rows ? <div className="leads-skeleton" aria-busy="true"><span /><span /><span /><span /></div> : <>
       <div className="leads-stats">
         <StatCard label="Leads" value={totals.total.toLocaleString()} detail={rangeLabel(range)} />
@@ -65,10 +76,25 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
         <StatCard label="Waiting 24h+" value={totals.waiting.toLocaleString()} detail="New leads not contacted" tone={totals.waiting ? "warning" : "default"} />
       </div>
       <section className="overview-panel">
-        <div className="overview-panel-heading"><div><h2>Clients</h2><p>Open a client to see quality by campaign and ad, and to connect their lead sheet.</p></div></div>
-        {!rows.length ? <EmptyState title="No clients yet" description="Clients assigned to you will appear here." /> : <div className="lq-table-wrap"><table className="lq-table">
+        <div className="overview-panel-heading"><div><h2>Clients <span className="lq-count">{shown.length}</span></h2><p>Select a client to see quality by campaign and ad, and to connect their lead sheet.</p></div></div>
+        {!rows.length ? <EmptyState title="No clients yet" description="Clients assigned to you will appear here." /> : !shown.length ? <EmptyState title="No clients match" description="Clear the search to see every client." /> : view === "grid" ? <div className="lq-client-grid">
+          {shown.map((row) => <button key={row.client} type="button" className="lq-client-card" onClick={() => setClientId(row.client)} aria-label={`Open lead quality for ${row.name}`}>
+            <span className="lq-client-head"><strong>{row.name}</strong><span className={`lq-source-pill ${row.sources ? (row.sourceErrors ? "is-error" : "is-on") : ""}`}>{sourceLabel(row)}</span></span>
+            <span className="lq-client-total"><b>{row.total.toLocaleString()}</b> {row.total === 1 ? "lead" : "leads"}</span>
+            <span className="lq-stage-bar" aria-hidden="true">{row.total ? (["new", "contacted", "interested", "meeting", "won", "lost", "unreachable", "junk"] as const).map((stage) => row.byStage[stage] ? <span key={stage} className={`stage-${stage}`} style={{ width: `${rate(row.byStage[stage], row.total) * 100}%` }} /> : null) : null}</span>
+            <span className="lq-client-metrics">
+              <span><small>Contacted</small><b className={row.total ? tone(rate(row.contacted, row.total), .8, .6) : ""}>{pct(row.contacted, row.total)}</b></span>
+              <span><small>Qualified</small><b className={row.total ? tone(rate(row.qualified, row.total), .3, .15) : ""}>{pct(row.qualified, row.total)}</b></span>
+              <span><small>Won</small><b>{pct(row.won, row.total)}</b></span>
+              <span><small>Lost</small><b>{pct(row.lost, row.total)}</b></span>
+              <span><small>Junk</small><b className={row.total ? tone(rate(row.junk, row.total), .15, .3, false) : ""}>{pct(row.junk, row.total)}</b></span>
+              <span><small>First reply</small><b className={row.avgResponseMinutes === null ? "" : tone(row.avgResponseMinutes, 60, 180, false)}>{minutesLabel(row.avgResponseMinutes)}</b></span>
+            </span>
+            <span className="lq-client-foot"><span className={row.waiting24h ? "lq-warn" : ""}>{row.waiting24h ? `${row.waiting24h} waiting 24h+` : "No one waiting"}</span><span className="lq-open">Open <ChevronRight aria-hidden="true" /></span></span>
+          </button>)}
+        </div> : <div className="lq-table-wrap"><table className="lq-table">
           <thead><tr><th>Client</th><th>Leads</th><th>Contacted</th><th>Qualified</th><th>Won</th><th>Lost</th><th>Junk</th><th>First reply</th><th>Waiting 24h+</th><th>Lead source</th></tr></thead>
-          <tbody>{rows.map((row) => <tr key={row.client} className="is-clickable" onClick={() => setClientId(row.client)}>
+          <tbody>{shown.map((row) => <tr key={row.client} className="is-clickable" tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter") setClientId(row.client) }} onClick={() => setClientId(row.client)}>
             <td><strong>{row.name}</strong></td>
             <td>{row.total.toLocaleString()}</td>
             <td className={row.total ? tone(rate(row.contacted, row.total), .8, .6) : ""}>{pct(row.contacted, row.total)}</td>
@@ -78,7 +104,7 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
             <td className={row.total ? tone(rate(row.junk, row.total), .15, .3, false) : ""}>{pct(row.junk, row.total)}</td>
             <td className={row.avgResponseMinutes === null ? "" : tone(row.avgResponseMinutes, 60, 180, false)}>{minutesLabel(row.avgResponseMinutes)}</td>
             <td className={row.waiting24h ? "lq-warn" : ""}>{row.waiting24h}</td>
-            <td>{row.sources ? <span className={row.sourceErrors ? "lq-bad" : ""}>{row.sourceErrors ? "Needs attention" : `Sheet · ${ago(row.lastSyncedAt)}`}</span> : <span className="lq-hint">Not connected</span>}</td>
+            <td><span className={row.sourceErrors ? "lq-bad" : row.sources ? "" : "lq-hint"}>{sourceLabel(row)}</span></td>
           </tr>)}</tbody>
         </table></div>}
       </section>
@@ -106,7 +132,7 @@ function ClientQuality({ clientId, clientName, range, onRange, serviceAccount, s
 
   return <div className="lead-quality-page">
     <button className="lq-back" type="button" onClick={onBack}><ArrowLeft aria-hidden="true" /> All clients</button>
-    <PageHeader eyebrow="LEAD QUALITY" title={clientName} description="Totals and percentages only. The client manages the leads themselves." actions={<DateRangeControl compact value={range.preset === "custom" ? range : { ...range, since: range.since || isoDay(-29), until: range.until || isoDay(0) }} onChange={onRange} />} />
+    <PageHeader eyebrow="LEAD QUALITY" title={clientName} actions={<DateRangeControl compact value={range.preset === "custom" ? range : { ...range, since: range.since || isoDay(-29), until: range.until || isoDay(0) }} onChange={onRange} />} />
     {error ? <EmptyState title="Lead quality could not be loaded" description={error} action={<button className="button-primary" type="button" onClick={() => void load()}>Try again</button>} /> : !stats || !t ? <div className="leads-skeleton" aria-busy="true"><span /><span /><span /><span /></div> : <>
       <div className="leads-stats is-stages">
         <StatCard label="Leads in CRM" value={t.total.toLocaleString()} detail={spend?.metaLeads ? `Meta reports ${spend.metaLeads.toLocaleString()} leads` : rangeLabel(range)} />

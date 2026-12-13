@@ -47,14 +47,14 @@ const sections = [
     items: [
       { id: "campaign", label: "Campaigns", icon: Megaphone },
       { id: "leads", label: "Leads", icon: Inbox },
-      { id: "lead-quality", label: "Lead quality", icon: Gauge },
+      { id: "lead-quality", label: "Lead Quality", icon: Gauge },
       { id: "creatives-assets", label: "Creatives & Assets", icon: FolderOpen },
       { id: "finance", label: "Finance", icon: CircleDollarSign },
     ],
   },
   {
     title: "ADMINISTRATION",
-    items: [{ id: "member", label: "People & access", icon: UsersRound }, { id: "settings", label: "Settings", icon: Settings }],
+    items: [{ id: "member", label: "People & Access", icon: UsersRound }, { id: "settings", label: "Settings", icon: Settings }],
   },
 ]
 
@@ -144,14 +144,14 @@ export function Sidebar({ user, activeRoute, collapsed, mobileOpen, overdueTasks
                     className={`nav-item ${selected ? "on" : ""}`}
                     type="button"
                     aria-current={selected ? "page" : undefined}
-                    aria-label={`${item.id === "client" && user.role === "client" ? "My business" : item.label}${badge ? `, ${badge} overdue` : ""}`}
-                    title={item.id === "client" && user.role === "client" ? "My business" : item.label}
+                    aria-label={`${item.id === "client" && user.role === "client" ? "My Business" : item.label}${badge ? `, ${badge} overdue` : ""}`}
+                    title={item.id === "client" && user.role === "client" ? "My Business" : item.label}
                     onPointerEnter={(event) => { if (event.pointerType === "mouse") onPrefetch(item.id) }}
                     onFocus={() => onPrefetch(item.id)}
                     onClick={() => onNavigate(item.id)}
                   >
                     <Icon aria-hidden="true" strokeWidth={1.6} />
-                    <span>{item.id === "client" && user.role === "client" ? "My business" : item.label}</span>
+                    <span>{item.id === "client" && user.role === "client" ? "My Business" : item.label}</span>
                     {badge > 0 ? <span className="nav-count" aria-hidden="true">{badge > 99 ? "99+" : badge}</span> : null}
                   </button>
                 )
