@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ArrowLeft, ChevronRight, Copy, FileInput, LayoutGrid, Link2, List, RefreshCw, Search, Sheet, Trash2 } from "lucide-react"
+import { ArrowLeft, ChevronRight, CircleCheck, CircleMinus, CircleX, ShieldCheck, TriangleAlert, Copy, FileInput, LayoutGrid, Link2, List, RefreshCw, Search, Sheet, Trash2 } from "lucide-react"
 import type { CrmState } from "./types"
 import { crmAction } from "./client-api"
 import { confirmAction } from "./confirm-dialog"
@@ -199,6 +199,7 @@ function LeadConnectivity({ clientId, sources, serviceAccount, sheetsReady, onCh
       <StatCard label="Rows read" value={sources.reduce((sum, source) => sum + source.lastCount, 0).toLocaleString()} detail="Across all connected tabs" />
       <StatCard label="Google Sheets" value={sheetsReady ? "Ready" : "Not set up"} detail={sheetsReady ? "Service account active" : "Add GOOGLE_SERVICE_ACCOUNT_JSON"} tone={sheetsReady ? "success" : "warning"} />
     </div>
+    <MetaHealthCheck clientId={clientId} />
     <div className="lq-grid">
       <LeadSources clientId={clientId} sources={sources} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onChanged={onChanged} />
       <div style={{ display: "grid", gap: 14, alignContent: "start" }}>
@@ -217,6 +218,37 @@ function LeadConnectivity({ clientId, sources, serviceAccount, sheetsReady, onCh
       </div>
     </div>
   </>
+}
+
+type HealthCheck = { key: string; label: string; status: "ok" | "warn" | "fail" | "skip"; detail: string; fix: string }
+type HealthResult = { checkedAt: number; overall: "ok" | "warn" | "fail"; tally: Record<string, number>; checks: HealthCheck[] }
+const HEALTH_ICON = { ok: CircleCheck, warn: TriangleAlert, fail: CircleX, skip: CircleMinus }
+
+/** Verifies the client's whole Meta setup with the system user's own access, and says how to fix each gap. */
+function MetaHealthCheck({ clientId }: { clientId: string }) {
+  const [result, setResult] = useState<HealthResult | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { setResult(null); void crmAction<{ last: HealthResult | null }>({ action: "metaHealthLast", client: clientId }).then((data) => setResult(data.last)).catch(() => undefined) }, [clientId])
+  async function run() {
+    setBusy(true)
+    try { setResult(await crmAction<HealthResult>({ action: "metaHealthCheck", client: clientId })) }
+    catch (caught) { showToast(caught instanceof Error ? caught.message : "The check could not run.") }
+    finally { setBusy(false) }
+  }
+  const headline = !result ? "Not checked yet" : result.overall === "ok" ? "Everything works" : result.overall === "warn" ? `${result.tally.warn} to review` : `${result.tally.fail} to fix${result.tally.warn ? ` · ${result.tally.warn} to review` : ""}`
+  return <section className={`overview-panel lq-health is-${result?.overall || "none"}`}>
+    <div className="overview-panel-heading">
+      <div><h2><ShieldCheck aria-hidden="true" /> Meta health check · {headline}</h2><p>{result ? `Checked ${ago(result.checkedAt)} with the Growiz CRM system user's own access.` : "Tests the token, ad account, Page and Leads access, lead source, dataset and Conversions API for this client."}</p></div>
+      <button className="button-primary" type="button" disabled={busy} onClick={() => void run()}><RefreshCw aria-hidden="true" className={busy ? "is-spinning" : ""} /> {busy ? "Checking…" : result ? "Run again" : "Run check"}</button>
+    </div>
+    {result ? <ul className="lq-health-list">{result.checks.map((check) => {
+      const Icon = HEALTH_ICON[check.status]
+      return <li key={check.key} className={`is-${check.status}`}>
+        <Icon aria-hidden="true" />
+        <div><strong>{check.label}</strong><span>{check.detail}</span>{check.fix && check.status !== "ok" ? <small><b>Fix:</b> {check.fix}</small> : null}</div>
+      </li>
+    })}</ul> : null}
+  </section>
 }
 
 type CapiState = { datasetId: string; enabled: boolean; adAccount: string; datasets: { id: string; name: string }[]; datasetError: string; summary: { sent7d: number; failed7d: number; pending: number; lastAt: number; metaLeads28d: number; coverage: number; recent: { event: string; status: string; message: string; at: number }[] } }

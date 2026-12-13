@@ -312,3 +312,25 @@ td .lead-badge { margin-left: 6px; }
 .capi-events li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .capi-events .is-failed { color: var(--danger, #dc2626); }
 .capi-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Meta health check */
+.lq-health { margin-bottom: 14px; }
+.lq-health h2 { display: flex; align-items: center; gap: 8px; }
+.lq-health h2 svg { width: 18px; height: 18px; color: var(--primary); }
+.lq-health.is-ok h2 svg { color: #16a34a; }
+.lq-health.is-warn h2 svg { color: #d97706; }
+.lq-health.is-fail h2 svg { color: #dc2626; }
+.lq-health-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.lq-health-list li { display: flex; gap: 10px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.lq-health-list li > svg { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 1px; }
+.lq-health-list li.is-ok > svg { color: #16a34a; }
+.lq-health-list li.is-warn { border-color: color-mix(in srgb, #d97706 35%, var(--border)); }
+.lq-health-list li.is-warn > svg { color: #d97706; }
+.lq-health-list li.is-fail { border-color: color-mix(in srgb, #dc2626 40%, var(--border)); background: color-mix(in srgb, #dc2626 4%, var(--card)); }
+.lq-health-list li.is-fail > svg { color: #dc2626; }
+.lq-health-list li.is-skip > svg { color: var(--muted-foreground); }
+.lq-health-list div { display: grid; gap: 3px; min-width: 0; font-size: 13px; line-height: 1.45; }
+.lq-health-list span { color: var(--muted-foreground); overflow-wrap: anywhere; }
+.lq-health-list small { font-size: 12px; overflow-wrap: anywhere; }
+.is-spinning { animation: lq-spin 1s linear infinite; }
+@keyframes lq-spin { to { transform: rotate(360deg); } }
