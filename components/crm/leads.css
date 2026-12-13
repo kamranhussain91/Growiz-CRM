@@ -311,3 +311,4 @@ td .lead-badge { margin-left: 6px; }
 .capi-events { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .capi-events li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .capi-events .is-failed { color: var(--danger, #dc2626); }
+.capi-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

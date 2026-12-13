@@ -219,7 +219,7 @@ function LeadConnectivity({ clientId, sources, serviceAccount, sheetsReady, onCh
   </>
 }
 
-type CapiState = { datasetId: string; enabled: boolean; adAccount: string; datasets: { id: string; name: string }[]; datasetError: string; summary: { sent7d: number; failed7d: number; lastAt: number; recent: { event: string; status: string; message: string; at: number }[] } }
+type CapiState = { datasetId: string; enabled: boolean; adAccount: string; datasets: { id: string; name: string }[]; datasetError: string; summary: { sent7d: number; failed7d: number; pending: number; lastAt: number; metaLeads28d: number; coverage: number; recent: { event: string; status: string; message: string; at: number }[] } }
 
 /** Sends each stage change back to Meta so the ad delivery optimises for leads that turn into customers. */
 function ConversionsApiCard({ clientId }: { clientId: string }) {
@@ -245,7 +245,13 @@ function ConversionsApiCard({ clientId }: { clientId: string }) {
         {data.enabled && datasetId !== data.datasetId ? <button className="button-primary" type="button" disabled={busy || !datasetId} onClick={() => void call({ action: "capiSave", datasetId, enabled: true }, "Dataset saved.")}>Save dataset</button> : null}
       </div>
       {data.datasetError ? <p className="lead-modal-error">{data.datasetError}</p> : !data.datasets.length ? <p className="lead-modal-note">No datasets found on {data.adAccount}. Create one in Events Manager and assign it to the system user.</p> : null}
-      <p className="lead-modal-note">Status: <strong>{data.enabled ? "On" : "Off"}</strong> · {plural(data.summary.sent7d, "event")} sent in 7 days{data.summary.failed7d ? ` · ${data.summary.failed7d} failed` : ""}{data.summary.lastAt ? ` · last ${ago(data.summary.lastAt)}` : ""}</p>
+      <div className="leads-stats capi-stats">
+        <StatCard label="Status" value={data.enabled ? "On" : "Off"} detail={data.summary.lastAt ? `Last sent ${ago(data.summary.lastAt)}` : "Nothing sent yet"} tone={data.enabled ? "success" : "default"} />
+        <StatCard label="Events · 7 days" value={data.summary.sent7d.toLocaleString()} detail={data.summary.failed7d ? `${data.summary.failed7d} failed · retried every 10 min` : data.summary.pending ? `${data.summary.pending} waiting` : "All delivered"} tone={data.summary.failed7d ? "warning" : "default"} />
+        <StatCard label="Lead coverage" value={data.summary.metaLeads28d ? `${data.summary.coverage}%` : "—"} detail={`Meta needs 60%+ · ${plural(data.summary.metaLeads28d, "Meta lead")} in 28 days`} tone={!data.summary.metaLeads28d ? "default" : data.summary.coverage >= 60 ? "success" : "warning"} />
+        <StatCard label="Leads / month" value={data.summary.metaLeads28d.toLocaleString()} detail={data.summary.metaLeads28d >= 200 ? "Enough for Conversion Leads goal" : "Meta wants 200+ for the Conversion Leads goal"} tone={data.summary.metaLeads28d >= 200 ? "success" : "default"} />
+      </div>
+      <p className="lead-modal-note">Sent automatically: <strong>Lead</strong> when a Meta lead arrives, then <strong>Contacted → Qualified → {"Meeting"} → Converted</strong> (or Lost / Disqualified / Unreachable) when the client changes the stage. Only leads with a Meta lead ID are sent; walk-in leads are not.</p>
       <div className="lead-inline-form">
         <label>Test event code (optional)<input value={testCode} placeholder="TEST12345" onChange={(event) => setTestCode(event.target.value)} /></label>
         <button className="button-secondary" type="button" disabled={busy || !datasetId || datasetId !== data.datasetId} onClick={() => void call({ action: "capiTest", testCode }, "Test event sent. Check Events Manager → Test events.")}>Send test event</button>
