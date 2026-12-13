@@ -25,11 +25,12 @@ export type Lead = {
   createdAt: number
   updatedAt: number
   duplicateOf: string
+  assignee?: string
   activity: { at: number; by?: string; type: string; text: string }[]
   version: number
 }
 
-export type LeadSourceInfo = { id: string; kind: string; status: string; lastSyncedAt: number; lastError: string; lastCount: number; title: string; tab: string; url?: string; mapping?: Record<string, number>; headers?: string[] }
+export type LeadSourceInfo = { id: string; kind: string; pageId?: string; formIds?: string[]; status: string; lastSyncedAt: number; lastError: string; lastCount: number; title: string; tab: string; url?: string; mapping?: Record<string, number>; headers?: string[] }
 
 export type LeadCounts = {
   total: number
@@ -176,3 +177,5 @@ export function guessMapping(headers: string[]) {
 }
 
 export const plural = (count: number, word: string) => `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`
+
+export type LeadPerson = { email: string; name: string; staff: boolean }

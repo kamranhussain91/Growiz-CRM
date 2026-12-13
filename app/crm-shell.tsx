@@ -168,6 +168,12 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
     (crm.user.role === "client" && selectedRecord.kind === "task")
   ))
 
+  // Client sales staff only work their assigned leads.
+  const isClientStaff = Boolean(crm?.user?.clientStaff)
+  useEffect(() => {
+    if (isClientStaff && route !== "leads" && route !== "preferences") navigate("leads")
+  }, [isClientStaff, route, navigate])
+
   useEffect(() => {
     document.body.classList.remove("sidebar-collapsed", "open", "locked")
     window.GROWIZ_DEMO_MODE = demoMode
@@ -203,7 +209,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v11"
+    script.src = "/ui.mjs?v=crm-workspace-v12"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 

@@ -8,6 +8,8 @@ export type CrmUser = {
   client?: string
   display_name?: string | null
   theme?: ThemeChoice | null
+  /** A client's sales staff: only works their assigned leads. */
+  clientStaff?: boolean
 }
 
 export type CrmRecord = {

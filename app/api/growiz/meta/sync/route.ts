@@ -19,7 +19,7 @@ async function handle(request: Request) {
     await db.prepare("INSERT INTO workspace_settings(key,value) VALUES('scheduler_last_call',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(Date.now())).run().catch(() => undefined)
     const result = await runDueMetaSync(db, { META_ACCESS_TOKEN: process.env.META_ACCESS_TOKEN }, { source: "scheduler" })
     // Client lead sheets ride on the same scheduler: each sheet syncs when its 10-minute timer is due.
-    const leads = await syncDueLeadSources(db, { GOOGLE_SERVICE_ACCOUNT_JSON: process.env.GOOGLE_SERVICE_ACCOUNT_JSON, RESEND_API_KEY: process.env.RESEND_API_KEY, RESEND_EMAIL_DOMAIN: process.env.RESEND_EMAIL_DOMAIN, GROWIZ_APP_URL: process.env.GROWIZ_APP_URL, VERCEL_URL: process.env.VERCEL_URL }, { limit: 30 }).catch((error) => { console.error("[Growiz CRM] Lead sheet sync failed.", error); return { error: true } })
+    const leads = await syncDueLeadSources(db, { GOOGLE_SERVICE_ACCOUNT_JSON: process.env.GOOGLE_SERVICE_ACCOUNT_JSON, META_ACCESS_TOKEN: process.env.META_ACCESS_TOKEN, RESEND_API_KEY: process.env.RESEND_API_KEY, RESEND_EMAIL_DOMAIN: process.env.RESEND_EMAIL_DOMAIN, GROWIZ_APP_URL: process.env.GROWIZ_APP_URL, VERCEL_URL: process.env.VERCEL_URL }, { limit: 30 }).catch((error) => { console.error("[Growiz CRM] Lead sheet sync failed.", error); return { error: true } })
     console.log(`[Growiz CRM] Scheduler: meta ${result.ran ? "synced" : "not due"} · lead sheets synced ${"synced" in leads ? leads.synced : 0}, new leads ${"added" in leads ? leads.added ?? 0 : 0}`)
     return Response.json({ ok: true, ...result, leads }, { headers: { "Cache-Control": "no-store" } })
   } catch (error) {

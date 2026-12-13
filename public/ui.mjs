@@ -60,7 +60,7 @@ const names={overview:'Overview',finance:'Finance',member:'People & Access',sett
 const rows=k=>state.records.filter(r=>r.kind===k),find=id=>state.records.find(r=>r.id===id),admin=()=>adminRoles.includes(state.user.role);
 
 const allowed=k=>(k!=='campaign'||canSeeCampaigns(state.user.role))&&allowedByRole(k);
-const allowedByRole=k=>k==='overview'||k==='preferences'||(k==='leads'&&state.user.role==='client')||(k==='lead-quality'&&(admin()||['team','marketer'].includes(state.user.role)))||(k==='finance'||k==='member'||k==='lead'||k==='settings'?admin():k==='client'?admin()||isTeamRole(state.user.role)||state.user.role==='client':k==='creatives-assets'?admin()||isTeamRole(state.user.role)||state.user.role==='client':admin()||(isTeamRole(state.user.role)&&workTypes.includes(k))||(state.user.role==='client'&&workTypes.includes(k)));
+const allowedByRole=k=>state.user.clientStaff?(k==='leads'||k==='preferences'):k==='overview'||k==='preferences'||(k==='leads'&&state.user.role==='client')||(k==='lead-quality'&&(admin()||['team','marketer'].includes(state.user.role)))||(k==='finance'||k==='member'||k==='lead'||k==='settings'?admin():k==='client'?admin()||isTeamRole(state.user.role)||state.user.role==='client':k==='creatives-assets'?admin()||isTeamRole(state.user.role)||state.user.role==='client':admin()||(isTeamRole(state.user.role)&&workTypes.includes(k))||(state.user.role==='client'&&workTypes.includes(k)));
 
 const writable=k=>admin()||(k==='campaign'?canManageCampaigns(state.user.role):isTeamRole(state.user.role)&&['creative','asset'].includes(k));
 

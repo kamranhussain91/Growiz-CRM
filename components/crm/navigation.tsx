@@ -73,7 +73,8 @@ export function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "U"
 }
 
-function canSeeItem(id: string, role: CrmRole) {
+function canSeeItem(id: string, role: CrmRole, staff = false) {
+  if (staff) return id === "leads"
   if (id === "overview") return true
   if (id === "finance" || id === "member" || id === "lead" || id === "settings") return role === "owner" || role === "admin"
   if (id === "client") return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"
@@ -120,7 +121,7 @@ export function Sidebar({ user, activeRoute, collapsed, mobileOpen, overdueTasks
   }, [mobileOpen])
   const name = displayName(user)
   const role = roleLabel(user.role)
-  const visibleSections = sections.map((section) => ({ ...section, items: section.items.filter((item) => canSeeItem(item.id, user.role)) })).filter((section) => section.items.length > 0)
+  const visibleSections = sections.map((section) => ({ ...section, items: section.items.filter((item) => canSeeItem(item.id, user.role, Boolean(user.clientStaff))) })).filter((section) => section.items.length > 0)
 
   return (
     <>

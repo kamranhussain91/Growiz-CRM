@@ -286,3 +286,28 @@ td .lead-badge { margin-left: 6px; }
 .lq-tabs button[aria-selected="true"]::after { content: ""; position: absolute; right: 10px; bottom: -1px; left: 10px; height: 2px; border-radius: 2px; background: var(--primary); }
 .lq-connect-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 700px) { .lq-connect-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lq-tabs button { flex: 1; padding: 0 6px; } }
+.lq-form-list { display: grid; gap: 6px; margin: 0; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.lq-form-list legend { padding: 0 4px; color: var(--muted-foreground); font-size: 12px; }
+.lq-form-list label { display: flex !important; align-items: flex-start; gap: 9px; padding: 6px 2px; color: var(--foreground) !important; font-size: 13.5px !important; }
+.lq-form-list input { margin-top: 3px; accent-color: var(--primary); }
+.lq-form-list span { display: grid; gap: 1px; }
+.lq-form-list small { color: var(--muted-foreground); font-size: 12px; }
+.lead-quality-page .overview-panel-heading .lq-source-actions .button-secondary svg { width: 14px; height: 14px; }
+
+/* Sales team (client staff) */
+.lead-modal-note { margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 1.5; }
+.lead-modal-error { margin: 0; color: var(--danger, #dc2626); font-size: 13px; }
+.lead-staff-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lead-staff-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; }
+.lead-staff-list li div { display: grid; gap: 2px; min-width: 0; }
+.lead-staff-list small { color: var(--muted-foreground); font-size: 12px; overflow-wrap: anywhere; }
+.lead-staff-created { display: flex; gap: 10px; padding: 12px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 8%, transparent); border: 1px solid color-mix(in srgb, var(--primary) 25%, transparent); }
+.lead-staff-created > svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--primary); }
+.lead-staff-created div { display: grid; gap: 3px; font-size: 13px; }
+.lead-staff-created code { padding: 1px 6px; border-radius: 6px; background: var(--muted); font-weight: 600; }
+.lead-staff-created small { color: var(--muted-foreground); }
+.capi-card { display: grid; gap: 12px; }
+.capi-card .lead-inline-form { flex-wrap: wrap; }
+.capi-events { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.capi-events li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.capi-events .is-failed { color: var(--danger, #dc2626); }

@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ArrowLeft, ChevronRight, Copy, LayoutGrid, Link2, List, RefreshCw, Search, Sheet, Trash2 } from "lucide-react"
+import { ArrowLeft, ChevronRight, Copy, FileInput, LayoutGrid, Link2, List, RefreshCw, Search, Sheet, Trash2 } from "lucide-react"
 import type { CrmState } from "./types"
 import { crmAction } from "./client-api"
 import { confirmAction } from "./confirm-dialog"
@@ -203,6 +203,7 @@ function LeadConnectivity({ clientId, sources, serviceAccount, sheetsReady, onCh
       <LeadSources clientId={clientId} sources={sources} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onChanged={onChanged} />
       <div style={{ display: "grid", gap: 14, alignContent: "start" }}>
       <PipelineSettings clientId={clientId} />
+      <ConversionsApiCard clientId={clientId} />
       <section className="overview-panel">
         <div className="overview-panel-heading"><div><h2>How to connect</h2><p>Only the owner and admins see this tab. The client never sees which sheet feeds their pipeline.</p></div></div>
         <ol className="lq-steps">
@@ -216,6 +217,42 @@ function LeadConnectivity({ clientId, sources, serviceAccount, sheetsReady, onCh
       </div>
     </div>
   </>
+}
+
+type CapiState = { datasetId: string; enabled: boolean; adAccount: string; datasets: { id: string; name: string }[]; datasetError: string; summary: { sent7d: number; failed7d: number; lastAt: number; recent: { event: string; status: string; message: string; at: number }[] } }
+
+/** Sends each stage change back to Meta so the ad delivery optimises for leads that turn into customers. */
+function ConversionsApiCard({ clientId }: { clientId: string }) {
+  const [data, setData] = useState<CapiState | null>(null)
+  const [datasetId, setDatasetId] = useState("")
+  const [testCode, setTestCode] = useState("")
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const apply = (result: CapiState) => { setData(result); setDatasetId(result.datasetId || (result.datasets.length === 1 ? result.datasets[0].id : "")) }
+  useEffect(() => { void crmAction<CapiState>({ action: "capiSettings", client: clientId }).then(apply).catch((caught) => setError(caught instanceof Error ? caught.message : "Could not load.")) }, [clientId])
+  async function call(body: Record<string, unknown>, done: string) {
+    setBusy(true)
+    try { apply(await crmAction<CapiState>({ client: clientId, ...body })); showToast(done) }
+    catch (caught) { showToast(caught instanceof Error ? caught.message : "Something went wrong.") }
+    finally { setBusy(false) }
+  }
+  return <section className="overview-panel capi-card">
+    <div className="overview-panel-heading"><div><h2>Conversions API</h2><p>Sends each lead&apos;s stage (Contacted, Qualified, Converted, Lost…) back to Meta so ads find more buyers, not just form fillers.</p></div></div>
+    {error ? <p className="lead-modal-error">{error}</p> : !data ? <p className="lead-modal-note">Loading…</p> : !data.adAccount ? <p className="lead-modal-note">Link this client&apos;s Meta ad account first (client → Meta Ads). Then choose its dataset here.</p> : <>
+      <div className="lead-inline-form">
+        <label>Dataset (pixel)<select value={datasetId} disabled={busy} onChange={(event) => setDatasetId(event.target.value)}><option value="">Choose…</option>{data.datasets.map((dataset) => <option key={dataset.id} value={dataset.id}>{dataset.name} · {dataset.id}</option>)}{datasetId && !data.datasets.some((dataset) => dataset.id === datasetId) ? <option value={datasetId}>{datasetId}</option> : null}</select></label>
+        <button className={data.enabled ? "button-secondary" : "button-primary"} type="button" disabled={busy || (!data.enabled && !datasetId)} onClick={() => void call({ action: "capiSave", datasetId, enabled: !data.enabled }, data.enabled ? "Conversions API switched off." : "Conversions API switched on.")}>{data.enabled ? "Switch off" : "Switch on"}</button>
+        {data.enabled && datasetId !== data.datasetId ? <button className="button-primary" type="button" disabled={busy || !datasetId} onClick={() => void call({ action: "capiSave", datasetId, enabled: true }, "Dataset saved.")}>Save dataset</button> : null}
+      </div>
+      {data.datasetError ? <p className="lead-modal-error">{data.datasetError}</p> : !data.datasets.length ? <p className="lead-modal-note">No datasets found on {data.adAccount}. Create one in Events Manager and assign it to the system user.</p> : null}
+      <p className="lead-modal-note">Status: <strong>{data.enabled ? "On" : "Off"}</strong> · {plural(data.summary.sent7d, "event")} sent in 7 days{data.summary.failed7d ? ` · ${data.summary.failed7d} failed` : ""}{data.summary.lastAt ? ` · last ${ago(data.summary.lastAt)}` : ""}</p>
+      <div className="lead-inline-form">
+        <label>Test event code (optional)<input value={testCode} placeholder="TEST12345" onChange={(event) => setTestCode(event.target.value)} /></label>
+        <button className="button-secondary" type="button" disabled={busy || !datasetId || datasetId !== data.datasetId} onClick={() => void call({ action: "capiTest", testCode }, "Test event sent. Check Events Manager → Test events.")}>Send test event</button>
+      </div>
+      {data.summary.recent.length ? <ul className="capi-events">{data.summary.recent.map((item, index) => <li key={index} className={item.status === "failed" ? "is-failed" : ""}><span>{item.event}{item.status === "failed" && item.message ? ` · ${item.message}` : ""}</span><small>{ago(item.at)}</small></li>)}</ul> : null}
+    </>}
+  </section>
 }
 
 function PipelineSettings({ clientId }: { clientId: string }) {
@@ -239,6 +276,7 @@ function PipelineSettings({ clientId }: { clientId: string }) {
 
 function LeadSources({ clientId, sources, serviceAccount, sheetsReady, onChanged }: { clientId: string; sources: LeadSourceInfo[]; serviceAccount: string; sheetsReady: boolean; onChanged: () => void }) {
   const [connecting, setConnecting] = useState<LeadSourceInfo | "new" | null>(null)
+  const [metaSource, setMetaSource] = useState<LeadSourceInfo | "new" | null>(null)
   const [busy, setBusy] = useState("")
   const sync = async (source: LeadSourceInfo) => {
     setBusy(source.id)
@@ -256,18 +294,52 @@ function LeadSources({ clientId, sources, serviceAccount, sheetsReady, onChanged
     catch (caught) { showToast(caught instanceof Error ? caught.message : "The sheet settings could not be opened.") }
   }
   return <section className="overview-panel">
-    <div className="overview-panel-heading"><div><h2>Lead sources</h2><p>Leads from a connected sheet arrive in the client&apos;s portal every 10 minutes.</p></div>{sheetsReady ? <button className="button-primary" type="button" onClick={() => setConnecting("new")}><Link2 aria-hidden="true" /> Connect sheet</button> : null}</div>
+    <div className="overview-panel-heading"><div><h2>Lead sources</h2><p>New leads from a connected sheet or Meta lead form arrive in the client&apos;s portal every 10 minutes.</p></div><div className="lq-source-actions">{sheetsReady ? <button className="button-primary" type="button" onClick={() => setConnecting("new")}><Link2 aria-hidden="true" /> Connect sheet</button> : null}<button className="button-secondary" type="button" onClick={() => setMetaSource("new")}><FileInput aria-hidden="true" /> Connect Meta forms</button></div></div>
     {!sheetsReady ? <p className="lq-hint">Google Sheets isn&apos;t set up yet. Add GOOGLE_SERVICE_ACCOUNT_JSON in Vercel, then redeploy.</p> : null}
     <div style={{ display: "grid", gap: 8 }}>
       {sources.map((source) => <div className="lq-source" key={source.id}>
-        <div className="lq-source-head"><strong><Sheet aria-hidden="true" style={{ width: 14, height: 14, verticalAlign: -2 }} /> {source.title || "Google Sheet"}{source.tab ? ` · ${source.tab}` : ""}</strong><small>{source.status === "syncing" ? "Syncing…" : source.lastSyncedAt ? `Synced ${ago(source.lastSyncedAt)} · ${source.lastCount} rows` : "Waiting for first sync"}</small></div>
+        <div className="lq-source-head"><strong><Sheet aria-hidden="true" style={{ width: 14, height: 14, verticalAlign: -2 }} /> {source.kind === "meta" ? "Meta forms · " : ""}{source.title || "Google Sheet"}{source.tab ? ` · ${source.tab}` : ""}</strong><small>{source.status === "syncing" ? "Syncing…" : source.lastSyncedAt ? `Synced ${ago(source.lastSyncedAt)} · ${source.lastCount} ${source.kind === "meta" ? "leads" : "rows"}` : "Waiting for first sync"}</small></div>
         {source.lastError ? <p className="is-error">{source.lastError}</p> : null}
-        <div className="lq-source-actions"><button className="button-secondary" type="button" disabled={busy === source.id} onClick={() => void sync(source)}><RefreshCw aria-hidden="true" style={{ width: 13, height: 13 }} /> {busy === source.id ? "Syncing…" : "Sync now"}</button><button className="button-secondary" type="button" onClick={() => void edit(source)}>Columns</button><button className="finance-danger-button" type="button" onClick={() => void remove(source)}><Trash2 aria-hidden="true" style={{ width: 13, height: 13 }} /> Disconnect</button></div>
+        <div className="lq-source-actions"><button className="button-secondary" type="button" disabled={busy === source.id} onClick={() => void sync(source)}><RefreshCw aria-hidden="true" style={{ width: 13, height: 13 }} /> {busy === source.id ? "Syncing…" : "Sync now"}</button>{source.kind === "meta" ? <button className="button-secondary" type="button" onClick={() => setMetaSource(source)}>Forms</button> : <button className="button-secondary" type="button" onClick={() => void edit(source)}>Columns</button>}<button className="finance-danger-button" type="button" onClick={() => void remove(source)}><Trash2 aria-hidden="true" style={{ width: 13, height: 13 }} /> Disconnect</button></div>
       </div>)}
-      {!sources.length && sheetsReady ? <p className="lq-hint">No sheet connected yet.</p> : null}
+      {!sources.length ? <p className="lq-hint">Nothing connected yet.</p> : null}
     </div>
+    {metaSource ? <ConnectMetaDialog clientId={clientId} source={metaSource === "new" ? null : metaSource} onClose={() => setMetaSource(null)} onSaved={() => { setMetaSource(null); onChanged() }} /> : null}
     {connecting ? <ConnectSheetDialog clientId={clientId} source={connecting === "new" ? null : connecting} serviceAccount={serviceAccount} onClose={() => setConnecting(null)} onSaved={() => { setConnecting(null); onChanged() }} /> : null}
   </section>
+}
+
+function ConnectMetaDialog({ clientId, source, onClose, onSaved }: { clientId: string; source: LeadSourceInfo | null; onClose: () => void; onSaved: () => void }) {
+  const [pages, setPages] = useState<{ id: string; name: string; canLeads: boolean }[] | null>(null)
+  const [pageId, setPageId] = useState(source?.pageId || "")
+  const [forms, setForms] = useState<{ id: string; name: string; status: string; leadsCount: number }[] | null>(null)
+  const [picked, setPicked] = useState<string[]>(source?.formIds || [])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  useEffect(() => { void crmAction<{ pages: { id: string; name: string; canLeads: boolean }[] }>({ action: "metaLeadPages", client: clientId }).then((result) => setPages(result.pages)).catch((caught) => setError(caught instanceof Error ? caught.message : "Pages could not be loaded.")) }, [clientId])
+  useEffect(() => {
+    if (!pageId) return
+    let live = true
+    void crmAction<{ forms: { id: string; name: string; status: string; leadsCount: number }[] }>({ action: "metaLeadForms", client: clientId, pageId }).then((result) => { if (live) { setForms(result.forms); setError("") } }).catch((caught) => { if (live) { setForms([]); setError(caught instanceof Error ? caught.message : "Forms could not be loaded.") } })
+    return () => { live = false }
+  }, [clientId, pageId])
+  return <div className="lead-modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <div className="lead-modal is-wide" role="dialog" aria-modal="true" aria-labelledby="connect-meta-title">
+      <div className="lead-modal-head"><h2 id="connect-meta-title">{source ? "Meta lead forms" : "Connect Meta lead forms"}</h2><button className="icon-button" type="button" aria-label="Close" onClick={onClose}>×</button></div>
+      <div className="lq-connect">
+        <p className="lq-hint">Leads come straight from Meta every 10 minutes (first sync: last 90 days). Needs <strong>leads_retrieval</strong> approved for your Meta app, and the client&apos;s Page assigned to the Growiz system user with lead access.</p>
+        <label>Facebook Page<select value={pageId} disabled={!pages || Boolean(source)} onChange={(event) => { setPageId(event.target.value); setForms(null); setPicked([]) }}><option value="">{pages ? "Choose a Page…" : "Loading Pages…"}</option>{(pages || []).map((page) => <option key={page.id} value={page.id}>{page.name}</option>)}</select></label>
+        {pageId ? !forms ? <p className="lq-hint">Loading lead forms…</p> : forms.length ? <fieldset className="lq-form-list"><legend>Lead forms</legend>{forms.map((form) => <label key={form.id}><input type="checkbox" checked={picked.includes(form.id)} onChange={(event) => setPicked(event.target.checked ? [...picked, form.id] : picked.filter((id) => id !== form.id))} /><span><strong>{form.name}</strong><small>{form.status === "ACTIVE" ? "Active" : form.status.toLowerCase() || "—"} · {form.leadsCount.toLocaleString()} leads</small></span></label>)}</fieldset> : !error ? <p className="lq-hint">This Page has no lead forms.</p> : null : null}
+        {error ? <p className="lead-error" role="alert">{error}</p> : null}
+      </div>
+      <div className="lead-modal-actions"><button className="button-secondary" type="button" onClick={onClose}>Cancel</button><button className="button-primary" type="button" disabled={busy || !pageId || !picked.length} onClick={async () => {
+        setBusy(true); setError("")
+        try { const result = await crmAction<{ added: number; error: string }>({ action: "metaLeadSourceSave", client: clientId, id: source?.id, pageId, formIds: picked }); showToast(result.error ? `Saved, but the first sync failed: ${result.error}` : `Connected · ${result.added} lead${result.added === 1 ? "" : "s"} imported.`); onSaved() }
+        catch (caught) { setError(caught instanceof Error ? caught.message : "The forms could not be connected.") }
+        finally { setBusy(false) }
+      }}>{busy ? "Connecting…" : source ? "Save forms" : "Connect & import"}</button></div>
+    </div>
+  </div>
 }
 
 function ConnectSheetDialog({ clientId, source, serviceAccount, onClose, onSaved }: { clientId: string; source: LeadSourceInfo | null; serviceAccount: string; onClose: () => void; onSaved: () => void }) {

@@ -1,17 +1,17 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { CalendarClock, Download, LayoutGrid, List, Mail, MessageCircle, Phone, Plus, Search, Trash2, Upload, X } from "lucide-react"
+import { CalendarClock, Download, KeyRound, UserPlus, Users, LayoutGrid, List, Mail, MessageCircle, Phone, Plus, Search, Trash2, Upload, X } from "lucide-react"
 import type { CrmState } from "./types"
 import { crmAction } from "./client-api"
 import { confirmAction } from "./confirm-dialog"
 import { showToast } from "./feedback"
 import { EmptyState, PageHeader, StatCard } from "./design-system"
 import { DateRangeControl, rangeDates, rangeLabel, type DateRangeValue } from "./ads-manager"
-import { ago, BOARD_STAGES, countLeads, downloadText, guessMapping, MAPPING_FIELDS, minutesLabel, parseCsv, pct, pkr, SOURCE_LABEL, STAGES, stageLabel, toCsv, type Lead, type LeadSourceInfo, type LeadStage, plural } from "./leads-shared"
+import { ago, BOARD_STAGES, countLeads, downloadText, guessMapping, MAPPING_FIELDS, minutesLabel, parseCsv, pct, pkr, SOURCE_LABEL, STAGES, stageLabel, toCsv, type Lead, type LeadSourceInfo, type LeadStage, type LeadPerson, plural } from "./leads-shared"
 import "./leads.css"
 
-type ListResult = { leads: Lead[]; sources: LeadSourceInfo[]; meetingLabel: string; lostReasons: string[] }
+type ListResult = { isStaff?: boolean; people?: LeadPerson[]; leads: Lead[]; sources: LeadSourceInfo[]; meetingLabel: string; lostReasons: string[] }
 const ALL_TIME: DateRangeValue = { preset: "maximum", since: "", until: "" }
 const TICK_MS = 5 * 60 * 1000
 
@@ -40,7 +40,8 @@ export function LeadsPage({ state }: { state: CrmState }) {
   const [view, setView] = useState<"board" | "table">(() => { try { return localStorage.getItem("growiz-leads-view") === "table" ? "table" : "board" } catch { return "board" } })
   const [selectedId, setSelectedId] = useState("")
   const [checked, setChecked] = useState<string[]>([])
-  const [dialog, setDialog] = useState<"" | "add" | "import">("")
+  const [dialog, setDialog] = useState<"" | "add" | "import" | "team">("")
+  const [assigneeFilter, setAssigneeFilter] = useState("")
   const loading = useRef(false)
 
   const load = useCallback(async (quiet = false) => {
@@ -69,6 +70,8 @@ export function LeadsPage({ state }: { state: CrmState }) {
   useEffect(() => { try { localStorage.setItem("growiz-leads-view", view) } catch { /* private mode */ } }, [view])
 
   const meetingLabel = data?.meetingLabel || "Meeting"
+  const isStaff = Boolean(data?.isStaff)
+  const people = useMemo(() => data?.people || [], [data])
   const leads = useMemo(() => data?.leads || [], [data])
   const ranged = useMemo(() => leads.filter((lead) => inRange(lead, range)), [leads, range])
   const counts = useMemo(() => countLeads(ranged), [ranged])
@@ -76,10 +79,10 @@ export function LeadsPage({ state }: { state: CrmState }) {
   const today = new Date().toLocaleDateString("en-CA")
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase()
-    return ranged.filter((lead) => (!stageFilter || lead.stage === stageFilter) && (!campaignFilter || lead.campaign === campaignFilter) && (!sourceFilter || lead.source === sourceFilter)
+    return ranged.filter((lead) => (!stageFilter || lead.stage === stageFilter) && (!campaignFilter || lead.campaign === campaignFilter) && (!sourceFilter || lead.source === sourceFilter) && (!assigneeFilter || (assigneeFilter === "__none" ? !lead.assignee : lead.assignee === assigneeFilter))
       && (!followUpsOnly || (lead.followUp && lead.followUp <= today && !["won", "lost", "junk"].includes(lead.stage)))
       && (!term || [lead.name, lead.phone, lead.phoneDisplay, lead.email, lead.city, lead.campaign, lead.ad].join(" ").toLowerCase().includes(term)))
-  }, [ranged, query, stageFilter, campaignFilter, sourceFilter, followUpsOnly, today])
+  }, [ranged, query, stageFilter, campaignFilter, sourceFilter, assigneeFilter, followUpsOnly, today])
   const selected = leads.find((lead) => lead.id === selectedId) || null
 
   const replaceLead = (lead: Lead) => setData((current) => current ? { ...current, leads: current.leads.map((item) => item.id === lead.id ? lead : item) } : current)
@@ -109,6 +112,12 @@ export function LeadsPage({ state }: { state: CrmState }) {
     catch (caught) { showToast(caught instanceof Error ? caught.message : "Leads could not be updated.") }
   }
 
+  async function bulkAssign(assignee: string) {
+    if (!checked.length) return
+    try { await crmAction({ action: "leadsBulkAssign", ids: checked, assignee: assignee === "__none" ? "" : assignee }); showToast(`${plural(checked.length, "lead")} ${assignee === "__none" ? "unassigned" : "assigned"}.`); setChecked([]); await load(true) }
+    catch (reason) { showToast(reason instanceof Error ? reason.message : "Could not assign.") }
+  }
+
   async function deleteLeads(ids: string[]) {
     if (!ids.length || !await confirmAction({ title: `Delete ${ids.length} lead${ids.length === 1 ? "" : "s"}?`, message: "Deleted leads are removed from your pipeline and reports, and won't be imported again.", confirmLabel: "Delete", tone: "danger" })) return
     try { await crmAction({ action: "leadDelete", ids }); setChecked([]); setSelectedId(""); await load(true); showToast("Deleted.") }
@@ -126,9 +135,10 @@ export function LeadsPage({ state }: { state: CrmState }) {
   if (!data) return <div className="leads-page"><PageHeader eyebrow="LEADS" title="Leads" description="Loading your leads…" /><div className="leads-skeleton" aria-busy="true"><span /><span /><span /><span /></div></div>
 
   return <div className="leads-page">
-    <PageHeader eyebrow={`LEADS · ${state.records.find((record) => record.kind === "client" && record.id === state.user.client)?.name || "YOUR BUSINESS"}`.toUpperCase()} title="Leads" description="Every enquiry from your ads in one place. Call or WhatsApp, move each lead forward and never miss a follow-up."
+    <PageHeader eyebrow={`LEADS · ${state.records.find((record) => record.kind === "client" && record.id === state.user.client)?.name || "YOUR BUSINESS"}`.toUpperCase()} title={isStaff ? "My leads" : "Leads"} description={isStaff ? "Leads assigned to you. Call or WhatsApp, move each lead forward and never miss a follow-up." : "Every enquiry from your ads in one place. Call or WhatsApp, move each lead forward and never miss a follow-up."}
       actions={<>
-        <button className="button-secondary" type="button" onClick={() => setDialog("import")}><Upload aria-hidden="true" /> Import CSV</button>
+        {!isStaff ? <button className="button-secondary" type="button" onClick={() => setDialog("team")}><Users aria-hidden="true" /> Sales team</button> : null}
+        {!isStaff ? <button className="button-secondary" type="button" onClick={() => setDialog("import")}><Upload aria-hidden="true" /> Import CSV</button> : null}
         <button className="button-secondary" type="button" disabled={!filtered.length} onClick={() => exportCsv(filtered)}><Download aria-hidden="true" /> Export</button>
         <button className="button-primary" type="button" onClick={() => setDialog("add")}><Plus aria-hidden="true" /> Add lead</button>
       </>} />
@@ -140,6 +150,7 @@ export function LeadsPage({ state }: { state: CrmState }) {
       <select aria-label="Stage" value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}><option value="">All stages</option>{STAGES.map((stage) => <option key={stage} value={stage}>{stageLabel(stage, meetingLabel)}</option>)}</select>
       {campaigns.length ? <select aria-label="Campaign" value={campaignFilter} onChange={(event) => setCampaignFilter(event.target.value)}><option value="">All campaigns</option>{campaigns.map((name) => <option key={name} value={name}>{name}</option>)}</select> : null}
       <select aria-label="Source" value={sourceFilter} onChange={(event) => setSourceFilter(event.target.value)}><option value="">All sources</option>{Object.entries(SOURCE_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+      {!isStaff && people.length > 1 ? <select aria-label="Assigned to" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)}><option value="">Everyone</option><option value="__none">Unassigned</option>{people.map((person) => <option key={person.email} value={person.email}>{person.name}</option>)}</select> : null}
       <button className={`leads-chip-toggle ${followUpsOnly ? "is-on" : ""}`} type="button" aria-pressed={followUpsOnly} onClick={() => setFollowUpsOnly(!followUpsOnly)}><CalendarClock aria-hidden="true" /> Follow-ups due{counts.overdueFollowUps ? <b>{counts.overdueFollowUps}</b> : null}</button>
     </div>
 
@@ -161,14 +172,15 @@ export function LeadsPage({ state }: { state: CrmState }) {
         <div><h2>{filtered.length.toLocaleString()} lead{filtered.length === 1 ? "" : "s"}</h2><p>{view === "board" ? "Drag a card to change its stage, or open it to call, WhatsApp and add notes." : "Tick leads to update several at once."}</p></div>
         <div className="view-toggle" role="group" aria-label="Leads view"><button type="button" aria-pressed={view === "board"} onClick={() => setView("board")}><LayoutGrid aria-hidden="true" /> Board</button><button type="button" aria-pressed={view === "table"} onClick={() => setView("table")}><List aria-hidden="true" /> Table</button></div>
       </div>
-      {!leads.length ? <EmptyState title="No leads yet" description="Add a lead or import a CSV. Leads from your ad forms appear here once your Growiz team connects them." action={<button className="button-primary" type="button" onClick={() => setDialog("add")}>Add your first lead</button>} />
+      {!leads.length ? <EmptyState title="No leads yet" description={isStaff ? "Leads your business owner assigns to you appear here. You can also add a lead you received yourself." : "Add a lead or import a CSV. Leads from your ad forms appear here once your Growiz team connects them."} action={<button className="button-primary" type="button" onClick={() => setDialog("add")}>Add your first lead</button>} />
         : !filtered.length ? <EmptyState title="No leads match these filters" description="Clear a filter or widen the date range." />
           : view === "board" ? <LeadBoard leads={filtered} meetingLabel={meetingLabel} onOpen={setSelectedId} onMove={moveStage} />
-            : <LeadTable leads={filtered} meetingLabel={meetingLabel} checked={checked} onCheck={setChecked} onOpen={setSelectedId} onBulkStage={bulkStage} onDelete={() => void deleteLeads(checked)} onExport={() => exportCsv(filtered.filter((lead) => checked.includes(lead.id)))} />}
+            : <LeadTable leads={filtered} meetingLabel={meetingLabel} checked={checked} onCheck={setChecked} onOpen={setSelectedId} onBulkStage={bulkStage} people={isStaff ? [] : people} onBulkAssign={bulkAssign} onDelete={isStaff ? undefined : () => void deleteLeads(checked)} onExport={() => exportCsv(filtered.filter((lead) => checked.includes(lead.id)))} />}
     </section>
 
-    {selected ? <LeadDrawer key={selected.id} lead={selected} meetingLabel={meetingLabel} lostReasons={data.lostReasons} onClose={() => setSelectedId("")} onSave={save} onDelete={() => void deleteLeads([selected.id])} /> : null}
+    {selected ? <LeadDrawer key={selected.id} lead={selected} meetingLabel={meetingLabel} lostReasons={data.lostReasons} people={isStaff ? [] : people} onClose={() => setSelectedId("")} onSave={save} onDelete={isStaff ? undefined : () => void deleteLeads([selected.id])} /> : null}
     {dialog === "add" ? <AddLeadDialog campaigns={campaigns} onClose={() => setDialog("")} onCreated={(lead) => { setData((current) => current ? { ...current, leads: [lead, ...current.leads] } : current); setDialog(""); setSelectedId(lead.id); showToast("Lead added.") }} /> : null}
+    {dialog === "team" ? <TeamDialog onClose={() => setDialog("")} onChanged={() => void load(true)} /> : null}
     {dialog === "import" ? <ImportDialog onClose={() => setDialog("")} onImported={(message) => { setDialog(""); showToast(message); void load(true) }} /> : null}
   </div>
 }
@@ -211,7 +223,7 @@ function LeadBoard({ leads, meetingLabel, onOpen, onMove }: { leads: Lead[]; mee
   </div>
 }
 
-function LeadTable({ leads, meetingLabel, checked, onCheck, onOpen, onBulkStage, onDelete, onExport }: { leads: Lead[]; meetingLabel: string; checked: string[]; onCheck: (ids: string[]) => void; onOpen: (id: string) => void; onBulkStage: (stage: string) => void; onDelete: () => void; onExport: () => void }) {
+function LeadTable({ leads, meetingLabel, checked, onCheck, onOpen, onBulkStage, onDelete, onExport, people, onBulkAssign }: { leads: Lead[]; meetingLabel: string; checked: string[]; onCheck: (ids: string[]) => void; onOpen: (id: string) => void; onBulkStage: (stage: string) => void; onDelete?: () => void; onExport: () => void; people: LeadPerson[]; onBulkAssign: (assignee: string) => void }) {
   const [page, setPage] = useState(0)
   const PER = 50
   const rows = leads.slice(page * PER, page * PER + PER)
@@ -221,7 +233,8 @@ function LeadTable({ leads, meetingLabel, checked, onCheck, onOpen, onBulkStage,
     {checked.length ? <div className="lead-bulk-bar" role="region" aria-label="Selected leads"><strong>{checked.length} selected</strong>
       <select aria-label="Move selected to stage" value="" onChange={(event) => onBulkStage(event.target.value)}><option value="">Move to stage…</option>{STAGES.filter((stage) => stage !== "won" && stage !== "lost").map((stage) => <option key={stage} value={stage}>{stageLabel(stage, meetingLabel)}</option>)}</select>
       <button className="button-secondary" type="button" onClick={onExport}><Download aria-hidden="true" /> Export</button>
-      <button className="finance-danger-button" type="button" onClick={onDelete}><Trash2 aria-hidden="true" /> Delete</button>
+      {people.length ? <select aria-label="Assign selected to" value="" onChange={(event) => { if (event.target.value) onBulkAssign(event.target.value) }}><option value="">Assign to…</option>{people.map((person) => <option key={person.email} value={person.email}>{person.name}</option>)}<option value="__none">Unassign</option></select> : null}
+      {onDelete ? <button className="finance-danger-button" type="button" onClick={onDelete}><Trash2 aria-hidden="true" /> Delete</button> : null}
       <button className="button-secondary" type="button" onClick={() => onCheck([])}>Clear</button>
     </div> : null}
     <div className="lead-table-wrap"><table className="lead-table">
@@ -241,7 +254,7 @@ function LeadTable({ leads, meetingLabel, checked, onCheck, onOpen, onBulkStage,
   </>
 }
 
-function LeadDrawer({ lead, meetingLabel, lostReasons, onClose, onSave, onDelete }: { lead: Lead; meetingLabel: string; lostReasons: string[]; onClose: () => void; onSave: (lead: Lead, patch: Record<string, unknown>, extra?: Record<string, unknown>) => Promise<Lead | null>; onDelete: () => void }) {
+function LeadDrawer({ lead, meetingLabel, lostReasons, people, onClose, onSave, onDelete }: { lead: Lead; meetingLabel: string; lostReasons: string[]; people: LeadPerson[]; onClose: () => void; onSave: (lead: Lead, patch: Record<string, unknown>, extra?: Record<string, unknown>) => Promise<Lead | null>; onDelete?: () => void }) {
   const [pending, setPending] = useState<"" | "won" | "lost">("")
   const [reason, setReason] = useState(lead.lostReason || "")
   const [dealValue, setDealValue] = useState(lead.dealValue ? String(lead.dealValue) : "")
@@ -287,6 +300,11 @@ function LeadDrawer({ lead, meetingLabel, lostReasons, onClose, onSave, onDelete
           {lead.stage === "lost" && !pending ? <p className="lead-stage-note">Reason: <strong>{lead.lostReason || "—"}</strong></p> : null}
         </section>
 
+        {people.length ? <section className="lead-section">
+          <h3>Assigned to</h3>
+          <div className="lead-inline-form"><select aria-label="Assigned to" value={lead.assignee || ""} disabled={busy} onChange={(event) => void run({ assignee: event.target.value })}><option value="">Nobody yet</option>{people.map((person) => <option key={person.email} value={person.email}>{person.name}{person.staff ? "" : " (you)"}</option>)}</select></div>
+        </section> : null}
+
         <section className="lead-section lead-followup">
           <h3>Next follow-up</h3>
           <div className="lead-inline-form"><input type="date" aria-label="Follow-up date" value={lead.followUp} onChange={(event) => void run({ followUp: event.target.value })} />{lead.followUp ? <button className="button-secondary" type="button" onClick={() => void run({ followUp: "" })}>Clear</button> : null}
@@ -313,7 +331,7 @@ function LeadDrawer({ lead, meetingLabel, lostReasons, onClose, onSave, onDelete
           <ol className="lead-timeline">{[...lead.activity].reverse().map((entry, index) => <li key={index} className={`is-${entry.type}`}><span>{entry.text}</span><small>{entry.by ? `${entry.by} · ` : ""}{new Date(entry.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></li>)}</ol>
         </section>
 
-        <div className="lead-drawer-footer"><button className="finance-danger-button" type="button" onClick={onDelete}><Trash2 aria-hidden="true" /> Delete lead</button></div>
+        {onDelete ? <div className="lead-drawer-footer"><button className="finance-danger-button" type="button" onClick={onDelete}><Trash2 aria-hidden="true" /> Delete lead</button></div> : null}
       </div>
     </aside>
   </div>
@@ -374,6 +392,55 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
         catch (caught) { setError(caught instanceof Error ? caught.message : "The file could not be imported.") }
         finally { setBusy(false) }
       }}>{busy ? "Importing…" : `Import ${file.rows.length.toLocaleString()} rows`}</button> : null}</div>
+    </div>
+  </div>
+}
+
+type StaffMember = { email: string; name: string; active: boolean; lastActive: number; leads: number; addedAt: number }
+
+function tempPassword() {
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz"
+  const pick = (n: number) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (value) => letters[value % letters.length]).join("")
+  return `${pick(4)}${1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000)}${pick(3)}`
+}
+
+/** Business owner adds sales staff who can log in and work only the leads assigned to them. */
+function TeamDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+  const [staff, setStaff] = useState<StaffMember[] | null>(null)
+  const [form, setForm] = useState({ name: "", email: "", password: tempPassword() })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const [created, setCreated] = useState<{ email: string; password: string } | null>(null)
+  useEffect(() => { void crmAction<{ staff: StaffMember[] }>({ action: "clientStaffList" }).then((result) => setStaff(result.staff)).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load your team.")) }, [])
+  async function add() {
+    setBusy(true); setError("")
+    try {
+      const result = await crmAction<{ staff: StaffMember[] }>({ action: "clientStaffSave", ...form })
+      setStaff(result.staff); setCreated({ email: form.email.trim().toLowerCase(), password: form.password }); setForm({ name: "", email: "", password: tempPassword() }); onChanged()
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not add this person.") }
+    finally { setBusy(false) }
+  }
+  async function remove(member: StaffMember) {
+    if (!await confirmAction({ title: `Remove ${member.name}?`, message: "They can no longer log in. Their leads become unassigned so you can give them to someone else.", confirmLabel: "Remove", tone: "danger" })) return
+    try { const result = await crmAction<{ staff: StaffMember[] }>({ action: "clientStaffRemove", email: member.email }); setStaff(result.staff); onChanged(); showToast("Removed.") }
+    catch (reason) { showToast(reason instanceof Error ? reason.message : "Could not remove.") }
+  }
+  return <div className="lead-modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <div className="lead-modal is-wide" role="dialog" aria-modal="true" aria-labelledby="team-title">
+      <div className="lead-modal-head"><h2 id="team-title">Sales team</h2><button className="icon-button" type="button" aria-label="Close" onClick={onClose}><X aria-hidden="true" /></button></div>
+      <p className="lead-modal-note">Add the people who call your leads. They log in with their own email and only see the leads you assign to them: no billing, reports or other pages.</p>
+      {staff === null ? <p className="lead-modal-note">Loading…</p> : staff.length ? <ul className="lead-staff-list">{staff.map((member) => <li key={member.email}>
+        <div><strong>{member.name}</strong><small>{member.email} · {plural(member.leads, "lead")} assigned · {member.lastActive ? `active ${ago(member.lastActive)}` : "not logged in yet"}</small></div>
+        <button className="finance-danger-button" type="button" onClick={() => void remove(member)}><Trash2 aria-hidden="true" /> Remove</button>
+      </li>)}</ul> : <p className="lead-modal-note">No sales staff yet.</p>}
+      {created ? <div className="lead-staff-created" role="status"><KeyRound aria-hidden="true" /><div><strong>Share these login details with them</strong><span>Email: {created.email}</span><span>Temporary password: <code>{created.password}</code></span><small>They should change it after the first login. This password is not shown again.</small></div></div> : null}
+      <div className="lead-edit-grid">
+        <label>Name<input value={form.name} placeholder="e.g. Ahmed" onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
+        <label>Email<input type="email" value={form.email} placeholder="ahmed@yourbusiness.com" onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
+        <label>Temporary password<input value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
+      </div>
+      {error ? <p className="lead-modal-error" role="alert">{error}</p> : null}
+      <div className="lead-modal-actions"><button className="button-secondary" type="button" onClick={onClose}>Done</button><button className="button-primary" type="button" disabled={busy || !form.email.trim() || form.password.length < 8} onClick={() => void add()}><UserPlus aria-hidden="true" /> Add to team</button></div>
     </div>
   </div>
 }
