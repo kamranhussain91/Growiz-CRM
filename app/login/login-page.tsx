@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Image from "next/image"
-import { BarChart3, CircleAlert, Eye, EyeOff, Inbox, ShieldCheck } from "lucide-react"
+import { CircleAlert, Eye, EyeOff } from "lucide-react"
 import { GrowizLoading } from "@/components/crm/loading"
 import { Button } from "@/components/ui/button"
 
@@ -110,20 +110,6 @@ export default function LoginPage({ googleClientId = "" }: { googleClientId?: st
 
   return (
     <main className="login-page">
-      <div className="login-split">
-      <aside className="login-hero" aria-hidden="true">
-        <Image className="login-hero-logo" src="/growiz-logo.png" alt="" width={180} height={44} sizes="180px" priority />
-        <div className="login-hero-copy">
-          <p className="login-hero-eyebrow">Client &amp; Team Workspace</p>
-          <h2>Your marketing, leads and growth in one place.</h2>
-          <ul>
-            <li><Inbox size={18} /> Every lead, followed up and tracked</li>
-            <li><BarChart3 size={18} /> Live campaign results and reports</li>
-            <li><ShieldCheck size={18} /> Approvals, meetings and invoices, secured</li>
-          </ul>
-        </div>
-        <p className="login-hero-foot">© 2026 Growiz Media</p>
-      </aside>
       <div className="login-shell">
         <Image className="login-brand" src="/growiz-logo-dark.png" alt="Growiz Media" width={208} height={50} sizes="208px" loading="eager" priority />
         <section className="login-card" aria-labelledby="login-title">
@@ -161,7 +147,6 @@ export default function LoginPage({ googleClientId = "" }: { googleClientId?: st
         </section>
         <p className="login-footer"><a href="/reset">Forgot password?</a> · Need access? <strong>Contact your administrator.</strong></p>
         <p className="login-legal"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
-      </div>
       </div>
     </main>
   )
