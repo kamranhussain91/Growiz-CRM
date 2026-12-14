@@ -8,7 +8,7 @@ import { FinanceDialog } from "./finance-dialog"
 import { InvoicePaper } from "./invoice-paper"
 import { bankRemittance, billingContact, downloadInvoicePdf, styledInvoiceStatus } from "./invoice-data"
 import type { BillingParty, CrmRecord, CrmState } from "./types"
-import { currencyLabel, dateKey, dateLabel, invoiceNumber, toCents } from "./finance-utils"
+import { bankCanReceive, currencyLabel, dateKey, dateLabel, invoiceCurrencies, invoiceNumber, toCents } from "./finance-utils"
 import { confirmAction } from "./confirm-dialog"
 
 type InvoiceLine = { description: string; qty: number; rate: number | string }
@@ -47,7 +47,7 @@ export function FinanceInvoiceDialog({ state, invoice, initialClientId = "", ini
   const [issueDate, setIssueDate] = useState(String(data.date || dateKey()))
   const [dueDate, setDueDate] = useState(String(data.due || dateKey(new Date(Date.now() + 14 * 86_400_000))))
   const [bankId, setBankId] = useState(String(data.bank || ""))
-  const [currency, setCurrency] = useState(currencyLabel(data.currency))
+  const [currency, setCurrency] = useState(currencyLabel(data.currency || (!source ? initialClient?.data.billingCurrency : "")))
   const [discount, setDiscount] = useState(String(data.discount || "0"))
   const [taxRate, setTaxRate] = useState(String(data.taxRate || "0"))
   const [recurring, setRecurring] = useState(data.recurring === "true")
@@ -58,9 +58,10 @@ export function FinanceInvoiceDialog({ state, invoice, initialClientId = "", ini
   const [error, setError] = useState("")
 
   const selectedClient = clients.find((client) => client.id === clientId)
-  const matchingBanks = banks.filter((bank) => (bank.data.status === "Active" && currencyLabel(bank.data.currency) === currency) || bank.id === bankId)
+  const matchingBanks = banks.filter((bank) => (bank.data.status === "Active" && bankCanReceive(bank, currency)) || bank.id === bankId).sort((a, b) => Number(currencyLabel(b.data.currency) === currency) - Number(currencyLabel(a.data.currency) === currency))
   const selectedBank = banks.find((bank) => bank.id === bankId)
-  const receivingBankValid = selectedBank?.data.status === "Active" && currencyLabel(selectedBank.data.currency) === currency
+  const receivingBankValid = selectedBank?.data.status === "Active" && bankCanReceive(selectedBank, currency)
+  const internationalReceipt = Boolean(selectedBank && currencyLabel(selectedBank.data.currency) !== currency)
   const remittance = source && data.status !== "Draft" && bankId === data.bank && data.remittance ? data.remittance : bankRemittance(selectedBank)
   const paymentRows = paymentDetails(remittance as Record<string, unknown> | undefined)
   const clientName = selectedClient?.name || source?.clientName || "Client"
@@ -106,6 +107,8 @@ export function FinanceInvoiceDialog({ state, invoice, initialClientId = "", ini
     const client = clients.find((record) => record.id === id)
     setClientId(id)
     setBillTo(billingContact(client?.data || {}, client?.name || ""))
+    // New invoices start in the client's billing currency (set in their profile).
+    if (!source && client?.data.billingCurrency) { const next = currencyLabel(client.data.billingCurrency); if (selectedBank && !bankCanReceive(selectedBank, next)) setBankId(""); setCurrency(next) }
   }
 
   function updateBillingField(key: keyof BillingParty, value: string) {
@@ -240,10 +243,10 @@ export function FinanceInvoiceDialog({ state, invoice, initialClientId = "", ini
             <label>Invoice number<span className="finance-number-input">{String(data.number || (source ? source.id : "Assigned when saved"))}</span></label>
             <label>Issue date<input required type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} /></label>
             <label>Due date<input required type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
-            <label>Currency<select value={currency} onChange={(event) => { const next = currencyLabel(event.target.value); if (next !== currency) setBankId(""); setCurrency(next) }}><option>PKR</option><option>USD</option><option>GBP</option><option>AUD</option></select></label>
+            <label>Currency<select value={currency} onChange={(event) => { const next = currencyLabel(event.target.value); if (next !== currency && selectedBank && !bankCanReceive(selectedBank, next)) setBankId(""); setCurrency(next) }}>{invoiceCurrencies.map((code) => <option key={code}>{code}</option>)}</select></label>
             <label>Receiving bank<select value={bankId} aria-describedby={!receivingBankValid ? "invoice-bank-warning" : undefined} onChange={(event) => setBankId(event.target.value)}><option value="">Select a receiving account</option>{matchingBanks.map((bank) => <option key={bank.id} value={bank.id}>{bank.name} · {currencyLabel(bank.data.currency)}</option>)}</select></label>
           </div>
-          {!receivingBankValid ? <p className="invoice-bank-warning" id="invoice-bank-warning" role="status">Select an active {currency} receiving bank to issue or send this invoice. You can still save a draft.</p> : null}
+          {!receivingBankValid ? <p className="invoice-bank-warning" id="invoice-bank-warning" role="status">Select an active receiving account ({currency} or PKR) to issue or send this invoice. You can still save a draft.</p> : internationalReceipt ? <p className="finance-form-note">International payment: the client pays {currency} by bank transfer into this {currencyLabel(selectedBank?.data.currency)} account using the SWIFT and IBAN details below. When it arrives, record the {currencyLabel(selectedBank?.data.currency)} amount received.</p> : null}
         </section>
         <section className="finance-form-section">
           <div><h3>Bill to</h3><p>These details are saved on the invoice, not on the client record.</p></div>

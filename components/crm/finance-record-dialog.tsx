@@ -35,6 +35,7 @@ export function FinanceRecordDialog({ state, kind, initialInvoice = null, record
   const [name, setName] = useState(record ? String(isPayment ? record.name : saved.vendor || record.name) : isPayment ? linkedInvoice ? `Payment for ${linkedInvoice.name}` : "" : "")
   const [date, setDate] = useState(String(saved.date || dateKey()))
   const [amount, setAmount] = useState(record ? String(saved.amount ?? "") : linkedInvoice ? String(dataOf(linkedInvoice).amount || "") : "")
+  const [invoiceAmount, setInvoiceAmount] = useState(record && saved.invoiceAmount !== undefined ? String(saved.invoiceAmount) : "")
   const [method, setMethod] = useState(String(saved.method || paymentMethods[0]))
   const [reference, setReference] = useState(String(saved.reference || ""))
   const [category, setCategory] = useState(String(saved.category || financeExpenseCategories[0]))
@@ -50,14 +51,20 @@ export function FinanceRecordDialog({ state, kind, initialInvoice = null, record
 
   const activeBanks = useMemo(() => banks.filter((bank) => String(dataOf(bank).status || "Active") === "Active" || bank.id === bankId), [bankId, banks])
   const selectedBank = banks.find((bank) => bank.id === bankId)
-  const currency = currencyLabel(dataOf(linkedInvoice).currency || dataOf(selectedBank).currency || initialCurrency)
+  const invoiceCurrency = linkedInvoice ? currencyLabel(dataOf(linkedInvoice).currency) : ""
+  const bankCurrency = currencyLabel(dataOf(selectedBank).currency || initialCurrency)
+  // International invoice received into a PKR account: record the PKR that arrived and the invoice amount it settles.
+  const crossCurrency = Boolean(isPayment && linkedInvoice && selectedBank && invoiceCurrency !== bankCurrency)
+  const currency = crossCurrency ? bankCurrency : currencyLabel(dataOf(linkedInvoice).currency || dataOf(selectedBank).currency || initialCurrency)
 
   function chooseInvoice(value: string) {
     const nextInvoice = invoices.find((invoice) => invoice.id === value)
     setInvoiceId(value)
     if (nextInvoice) {
       setBankId(String(dataOf(nextInvoice).bank || ""))
-      setAmount(String(Math.max(0, Number(dataOf(nextInvoice).amount || 0))))
+      const nextBank = banks.find((bank) => bank.id === String(dataOf(nextInvoice).bank || ""))
+      const due = String(Math.max(0, Number(dataOf(nextInvoice).amount || 0)))
+      if (nextBank && currencyLabel(dataOf(nextBank).currency) !== currencyLabel(dataOf(nextInvoice).currency)) { setInvoiceAmount(due); setAmount("") } else { setInvoiceAmount(""); setAmount(due) }
       setName(`Payment for ${nextInvoice.name}`)
     }
   }
@@ -70,7 +77,7 @@ export function FinanceRecordDialog({ state, kind, initialInvoice = null, record
     try {
       if (record && !recordId) {
         await crmAction(isPayment
-          ? { id: record.id, version: record.version, kind, name: name.trim(), data: { status: "Received", invoice: invoiceId, bank: bankId, date, amount: Number(amount), currency, method, reference: reference.trim(), notes: notes.trim() } }
+          ? { id: record.id, version: record.version, kind, name: name.trim(), data: { status: "Received", invoice: invoiceId, bank: bankId, date, amount: Number(amount), currency, ...(crossCurrency ? { invoiceAmount: Number(invoiceAmount) } : {}), method, reference: reference.trim(), notes: notes.trim() } }
           : { id: record.id, version: record.version, kind, name: name.trim(), client: clientId, data: { status: "Recorded", vendor: name.trim(), category, client: clientId, campaign: campaignId, bank: bankId, date, amount: Number(amount), currency, recurring: recurring ? "true" : "false", notes: notes.trim() } })
         recordId = record.id
         setSavedId(record.id)
@@ -79,7 +86,7 @@ export function FinanceRecordDialog({ state, kind, initialInvoice = null, record
           ? await crmAction({
             kind,
             name: name.trim(),
-            data: { status: "Received", invoice: invoiceId, bank: bankId, date, amount: Number(amount), currency, method, reference: reference.trim(), notes: notes.trim() },
+            data: { status: "Received", invoice: invoiceId, bank: bankId, date, amount: Number(amount), currency, ...(crossCurrency ? { invoiceAmount: Number(invoiceAmount) } : {}), method, reference: reference.trim(), notes: notes.trim() },
           })
           : await crmAction({
             kind,
@@ -129,7 +136,11 @@ export function FinanceRecordDialog({ state, kind, initialInvoice = null, record
             <label>Transaction reference<input maxLength={160} value={reference} disabled={Boolean(savedId)} placeholder="Bank reference or receipt number" onChange={(event) => setReference(event.target.value)} /></label>
           </> : <label className="finance-recurring-field"><input type="checkbox" checked={recurring} disabled={Boolean(savedId)} onChange={(event) => setRecurring(event.target.checked)} /><span>Recurring monthly expense</span></label>}
           <label>Date<input required type="date" value={date} disabled={Boolean(savedId)} onChange={(event) => setDate(event.target.value)} /></label>
-          <label>Amount ({currency})<input required type="number" min="0.01" step="0.01" value={amount} disabled={Boolean(savedId)} onChange={(event) => setAmount(event.target.value)} /></label>
+          {crossCurrency ? <>
+            <label>Invoice amount settled ({invoiceCurrency})<input required type="number" min="0.01" step="0.01" value={invoiceAmount} disabled={Boolean(savedId)} onChange={(event) => setInvoiceAmount(event.target.value)} /></label>
+            <label>Received in bank ({bankCurrency})<input required type="number" min="0.01" step="0.01" value={amount} placeholder="Amount credited after conversion" disabled={Boolean(savedId)} onChange={(event) => setAmount(event.target.value)} /></label>
+            {Number(amount) && Number(invoiceAmount) ? <p className="finance-form-note finance-form-wide">Rate on this payment: 1 {invoiceCurrency} = {(Number(amount) / Number(invoiceAmount)).toLocaleString("en", { maximumFractionDigits: 2 })} {bankCurrency}. Finance records the {bankCurrency} received.</p> : null}
+          </> : <label>Amount ({currency})<input required type="number" min="0.01" step="0.01" value={amount} disabled={Boolean(savedId)} onChange={(event) => setAmount(event.target.value)} /></label>}
           <label className="finance-form-wide">{isPayment ? "Proof attachment" : "Receipt upload"}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf,text/plain" disabled={busy} onChange={(event) => setFile(event.currentTarget.files?.[0] || null)} /><small className="finance-field-help">{editing && (saved.proof || saved.receipt) ? "Optional · choose a file only to add a new one. The current file stays." : "Optional private file · up to 50 MB."}</small></label>
           {file ? <p className="finance-form-note finance-form-wide">{file.name}</p> : null}
           <label className="finance-form-wide">Notes / purpose<textarea rows={3} maxLength={4000} value={notes} disabled={Boolean(savedId)} onChange={(event) => setNotes(event.target.value)} /></label>

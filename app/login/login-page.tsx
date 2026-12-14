@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import Image from "next/image"
 import { CircleAlert, Eye, EyeOff } from "lucide-react"
 import { GrowizLoading } from "@/components/crm/loading"
@@ -18,10 +18,53 @@ function signInError(status: number) {
   return "We couldn't sign you in. Please try again."
 }
 
-export default function LoginPage() {
+type GoogleId = { accounts: { id: { initialize: (options: Record<string, unknown>) => void; renderButton: (element: HTMLElement, options: Record<string, unknown>) => void } } }
+
+export default function LoginPage({ googleClientId = "" }: { googleClientId?: string }) {
   const [passwordVisible, setPasswordVisible] = useState(false)
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
+
+  const googleButton = useRef<HTMLDivElement>(null)
+  const [googleReady, setGoogleReady] = useState(false)
+  useEffect(() => {
+    if (!googleClientId || !googleButton.current) return
+    const render = () => {
+      const google = (window as unknown as { google?: GoogleId }).google
+      if (!google || !googleButton.current) return
+      google.accounts.id.initialize({ client_id: googleClientId, callback: (reply: { credential?: string }) => void googleSignIn(reply.credential || ""), ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true })
+      googleButton.current.replaceChildren()
+      setGoogleReady(true)
+      google.accounts.id.renderButton(googleButton.current, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "rectangular", logo_alignment: "center", width: Math.min(googleButton.current.offsetWidth || 360, 400) })
+    }
+    if ((window as unknown as { google?: GoogleId }).google) { render(); return }
+    const script = document.createElement("script")
+    script.src = "https://accounts.google.com/gsi/client"
+    script.async = true
+    script.onload = render
+    document.head.appendChild(script)
+    return () => { script.onload = null }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [googleClientId])
+
+  async function googleSignIn(credential: string) {
+    if (!credential) return
+    setPending(true)
+    setError("")
+    try {
+      const response = await fetch("/api?route=google-login", { method: "POST", body: JSON.stringify({ credential }), credentials: "same-origin", headers: { "Content-Type": "application/json", Accept: "application/json" } })
+      if (response.status !== 204) {
+        const reply = await response.json().catch(() => null)
+        setError(reply?.error || signInError(response.status))
+        setPending(false)
+        return
+      }
+      window.location.assign("/")
+    } catch {
+      setError("We couldn't reach the workspace. Try again shortly.")
+      setPending(false)
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -96,8 +139,13 @@ export default function LoginPage() {
               Sign in
             </Button>
           </form>
+          {googleClientId ? <div className="login-google-block" hidden={!googleReady}>
+            <div className="login-divider" role="separator"><span>or</span></div>
+            <div className="login-google" ref={googleButton} aria-label="Continue with Google" />
+          </div> : null}
         </section>
         <p className="login-footer"><a href="/reset">Forgot password?</a> · Need access? <strong>Contact your administrator.</strong></p>
+        <p className="login-legal"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
       </div>
     </main>
   )

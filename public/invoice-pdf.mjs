@@ -42,7 +42,8 @@ const amountFormat = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, 
 const num = (n) => amountFormat.format(Number(n || 0))
 
 export function paymentDetails(rem = {}) {
-  return [['Bank', rem.name || rem.bank], ['Account title', rem.accountTitle], ['Account number', rem.accountNumber], ['IBAN', rem.iban], ['SWIFT / BIC', rem.swift], ['Branch', rem.branch]].filter(([, value]) => value)
+  const wallet = ['Payoneer', 'Wise'].includes(rem.accountType)
+  return [[wallet ? rem.accountType : 'Bank', rem.name || rem.bank], ['Account title', rem.accountTitle], ['Account number', rem.accountNumber], ['IBAN', rem.iban], ['SWIFT / BIC', rem.swift], ['Routing / sort code', rem.routingNumber], ['Branch', rem.branch], ['Branch code', rem.branchCode], ['Bank address', rem.bankAddress], ['Account holder address', rem.holderAddress], ['Payment email', rem.paymentEmail]].filter(([, value]) => value)
 }
 
 export function invoicePresentation(invoice, client = {}, paid = 0, agency = AGENCY_PROFILE) {

@@ -6,6 +6,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 }
 
+export const dynamic = "force-dynamic"
+
 export default function LoginRoute() {
-  return <LoginPage />
+  // Public OAuth client ID (not a secret). No ID set = no Google button.
+  return <LoginPage googleClientId={String(process.env.GOOGLE_OAUTH_CLIENT_ID || "").trim()} />
 }

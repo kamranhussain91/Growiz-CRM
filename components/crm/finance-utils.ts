@@ -6,10 +6,13 @@ export type FinanceLedgerEntry = NonNullable<CrmState["ledger"]>[number] & {
   createdAt?: number
   runningBalance?: number
 }
-export type FinanceCurrency = "PKR" | "USD" | "GBP" | "AUD"
+export type FinanceCurrency = "PKR" | "USD" | "AED" | "SAR" | "GBP" | "EUR" | "AUD" | "CAD"
 export type FinancePeriod = "month" | "quarter" | "year" | "all"
 
+/** Bank accounts and finance views (agency money stays in these). */
 export const financeCurrencies: FinanceCurrency[] = ["PKR", "USD", "GBP", "AUD"]
+/** Invoices to local and international clients can be issued in any of these. */
+export const invoiceCurrencies: FinanceCurrency[] = ["PKR", "USD", "AED", "SAR", "GBP", "EUR", "AUD", "CAD"]
 export const financeExpenseCategories = ["Salary", "Payroll", "Contractor", "Software", "Marketing", "Operations", "Travel", "Other"]
 export const financeInvoiceStatuses = ["DRAFT", "DUE", "OVERDUE", "PARTIALLY PAID", "PAYMENT REPORTED", "PAID", "VOID"]
 
@@ -19,7 +22,7 @@ export function dataOf(record?: CrmRecord | null): Record<string, unknown> {
 
 export function currencyLabel(value: unknown): FinanceCurrency {
   const code = String(value || "PKR").toUpperCase()
-  return financeCurrencies.includes(code as FinanceCurrency) ? code as FinanceCurrency : "PKR"
+  return invoiceCurrencies.includes(code as FinanceCurrency) ? code as FinanceCurrency : "PKR"
 }
 
 export function cash(value: unknown, currency: unknown = "PKR") {
@@ -71,7 +74,7 @@ export function invoiceNumber(invoice: CrmRecord, invoices: CrmRecord[]) {
 }
 
 export function amountPaid(invoice: CrmRecord, payments: CrmRecord[]) {
-  return payments.filter((payment) => dataOf(payment).invoice === invoice.id).reduce((sum, payment) => sum + toCents(dataOf(payment).amount), 0) / 100
+  return payments.filter((payment) => dataOf(payment).invoice === invoice.id).reduce((sum, payment) => sum + toCents(dataOf(payment).invoiceAmount ?? dataOf(payment).amount), 0) / 100
 }
 
 export function invoiceBalance(invoice: CrmRecord, payments: CrmRecord[]) {
@@ -175,3 +178,14 @@ export function createFinanceModel(state: CrmState) {
 }
 
 export type FinanceModel = ReturnType<typeof createFinanceModel>
+
+/** An international invoice paid into a PKR account: amount = PKR received, invoiceAmount = what it settles. */
+export function isCrossCurrencyPayment(payment: CrmRecord) {
+  return dataOf(payment).invoiceAmount !== undefined && dataOf(payment).invoiceAmount !== null && dataOf(payment).invoiceAmount !== ""
+}
+
+/** Receiving account for an invoice: same currency, or PKR for international remittance. */
+export function bankCanReceive(bank: CrmRecord | undefined, invoiceCurrency: string) {
+  const own = currencyLabel(dataOf(bank).currency)
+  return own === invoiceCurrency || own === "PKR"
+}

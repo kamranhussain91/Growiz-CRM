@@ -1,8 +1,9 @@
 
-import {types,workTypes,adminRoles,labels,isTeamRole,roleLabels,canSeeCampaigns,canManageCampaigns} from './fields.mjs?v=roles-3';
+import {types,workTypes,adminRoles,labels,isTeamRole,roleLabels,canSeeCampaigns,canManageCampaigns} from './fields.mjs?v=roles-4';
 import {loadingMarkup} from './growiz-loading.mjs';
 import {isThemeChoice} from './growiz-theme.mjs';
 import {drawLegacySettings} from './growiz-settings.mjs';
+import {COUNTRIES,TIMEZONES,DATE_FORMATS,CLIENT_CURRENCIES,countryByCode} from './locale-data.mjs?v=1';
 
 
 const $=s=>document.querySelector(s),app=$('#app'),form=$('#form'),dialog=$('dialog');
@@ -408,6 +409,16 @@ function field(k,r){
 
  else if(k==='currency')h=select(k,v||'PKR',['PKR','USD','GBP','AUD']);
 
+ else if(k==='country'&&r?.kind==='client')h=select(k,v,[['','Not set'],...COUNTRIES.map(c=>[c.code,c.name])]);
+
+ else if(k==='timezone'&&r?.kind==='client')h=select(k,v,[['','Workspace default (Pakistan time)'],...TIMEZONES.map(z=>[z.id,z.label])]);
+
+ else if(k==='billingCurrency')h=select(k,v||'PKR',CLIENT_CURRENCIES);
+
+ else if(k==='dateFormat')h=select(k,v||'DD/MM/YYYY',DATE_FORMATS.map(f=>[f.id,f.label]));
+
+ else if(k==='accountType')h=select(k,v||'Bank account',['Bank account','Payoneer','Wise']);
+
  else if(k==='priority')h=select(k,v,[['','Normal'],'Low','Medium','High','Urgent']);
 
  else if(k==='type')h=select(k,v,['Creative','Campaign','Reporting','Strategy','Client approval','Other']);
@@ -449,6 +460,8 @@ if(k==='task'&&r){if(r.workerName)form.querySelector('.line').insertAdjacentHTML
 
 if(full&&r?.data.url?.startsWith('https://'))form.querySelector('.line:last-child').insertAdjacentHTML('afterbegin','<a target="_blank" rel="noopener noreferrer" href="'+esc(r.data.url)+'">Open asset</a>');
 
+
+if(k==='client'&&form.elements.country){const country=form.elements.country;country.onchange=()=>{const c=countryByCode(country.value);if(!c)return;if(form.elements.timezone)form.elements.timezone.value=c.timezone;if(form.elements.billingCurrency)form.elements.billingCurrency.value=c.currency;if(form.elements.dateFormat)form.elements.dateFormat.value=c.dateFormat}}
 
 if($('#convert'))$('#convert').onclick=async()=>{try{await post({action:'convert',id:r.id});dialog.close();location.hash='client';await load()}catch(e){form.querySelector('.err').textContent=e.message}};
 
@@ -654,7 +667,7 @@ function invoiceEditor(r){
  const billTo=d.billTo||{name:r?.clientName||find(r?.client)?.name};
 
 
- const remittance=k=>k?Object.entries({Bank:k.name,'Account title':k.accountTitle,'Account number':k.accountNumber,IBAN:k.iban,'SWIFT / BIC':k.swift,Branch:k.branch}).filter(([,v])=>v).map(([l,v])=>'<div><strong>'+esc(l)+'</strong> '+esc(v)+'</div>').join(''):'No bank selected.';
+ const remittance=k=>k?Object.entries({Bank:k.name,'Account title':k.accountTitle,'Account number':k.accountNumber,IBAN:k.iban,'SWIFT / BIC':k.swift,'Routing / sort code':k.routingNumber,Branch:k.branch,'Branch code':k.branchCode,'Bank address':k.bankAddress,'Account holder address':k.holderAddress,'Payment email':k.paymentEmail}).filter(([,v])=>v).map(([l,v])=>'<div><strong>'+esc(l)+'</strong> '+esc(v)+'</div>').join(''):'No bank selected.';
 
 
  const lines=d.items?.length?d.items:[{description:r?r.name:'',qty:1,rate:r?d.amount:''}];

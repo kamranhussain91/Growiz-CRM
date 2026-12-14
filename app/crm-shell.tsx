@@ -1,5 +1,6 @@
 "use client"
 
+import { applyDisplayLocale, clientLocale } from "@/components/crm/display-locale"
 import { OfflineBanner, useLiveRefresh } from "@/components/crm/live-refresh"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AlertTriangle } from "lucide-react"
@@ -15,6 +16,7 @@ import { crmAction, prefetchFinanceLedger } from "@/components/crm/client-api"
 import { canManageCampaigns, canSeeCampaigns, isTeamRole } from "@/components/crm/roles"
 import { confirmAction } from "@/components/crm/confirm-dialog"
 import { useMetaAutoSync } from "@/components/crm/meta-auto-sync"
+import { TermsGate } from "@/components/crm/terms-gate"
 
 const tabModules: Record<string, () => Promise<unknown>> = {}
 
@@ -168,6 +170,14 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
     (crm.user.role === "client" && selectedRecord.kind === "task")
   ))
 
+  // Client portal: dates and times follow the client's own time zone and date order.
+  const portalClient = crm?.user?.role === "client" ? crm.records.find((record) => record.kind === "client" && record.id === crm.user.client) : null
+  const portalLocaleKey = portalClient ? `${portalClient.data.timezone || ""}|${portalClient.data.dateFormat || ""}|${portalClient.data.country || ""}` : ""
+  useEffect(() => {
+    applyDisplayLocale(portalClient ? clientLocale(portalClient) : { timeZone: "", locale: "" })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [portalLocaleKey])
+
   // Client sales staff only work their assigned leads.
   const isClientStaff = Boolean(crm?.user?.clientStaff)
   useEffect(() => {
@@ -209,7 +219,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v12"
+    script.src = "/ui.mjs?v=crm-workspace-v13"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 
@@ -384,6 +394,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
       </Suspense>
       <dialog id="dialog" className="crm-dialog" aria-labelledby="dialog-title"><form id="form" className="crm-form" /></dialog>
       {user ? <><span className="sr-only">Signed in as {displayName(user)}, {roleLabel(user.role)}.</span><Suspense fallback={null}><ChangePasswordDialog /><CommandPalette state={crm} onNavigate={navigate} onOpenRecord={openRecord} onOpenPerson={openPerson} /></Suspense></> : null}
+      {crm?.user?.role === "client" && crm.user.termsAccepted === false ? <TermsGate /> : null}
       <ToastViewport />
     </div>
   )

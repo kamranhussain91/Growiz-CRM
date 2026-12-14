@@ -16,8 +16,8 @@ export function billingContact(data: Record<string, unknown>, name: string): Bil
 
 export function bankRemittance(bank?: CrmRecord) {
   if (!bank) return undefined
-  const { accountTitle, accountNumber, iban, swift, branch } = bank.data
-  return { name: bank.name, accountTitle, accountNumber, iban, swift, branch }
+  const { accountType, accountTitle, accountNumber, iban, swift, branch, branchCode, bankAddress, holderAddress, routingNumber, paymentEmail } = bank.data
+  return { name: bank.name, accountType, accountTitle, accountNumber, iban, swift, branch, branchCode, bankAddress, holderAddress, routingNumber, paymentEmail }
 }
 
 export function invoiceForDisplay(invoice: CrmRecord, invoices: CrmRecord[], client?: CrmRecord): CrmRecord {

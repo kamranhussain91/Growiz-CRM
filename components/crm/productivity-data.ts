@@ -1,3 +1,4 @@
+import { wallTimeToInstant } from "./display-locale"
 import { isOnTask } from "./task-people"
 import type { CrmNotificationMessage, CrmRecord, CrmState } from "./types"
 import { isAdminRole, isTeamRole } from "./roles"
@@ -53,7 +54,7 @@ export function formatCrmDateTime(value: string | number | Date) {
       ? new Date(value)
       : /^\d{4}-\d{2}-\d{2}$/.test(value)
         ? parseLocalDate(value)
-        : new Date(value)
+        : wallTimeToInstant(value)
   if (!parsed || Number.isNaN(parsed.getTime())) return "Date not set"
   return new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(parsed)
 }

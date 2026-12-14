@@ -10,6 +10,8 @@ export type CrmUser = {
   theme?: ThemeChoice | null
   /** A client's sales staff: only works their assigned leads. */
   clientStaff?: boolean
+  /** Client has accepted the current portal terms and privacy policy. */
+  termsAccepted?: boolean
 }
 
 export type CrmRecord = {

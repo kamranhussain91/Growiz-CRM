@@ -11,7 +11,7 @@ import { EmptyState, StatusBadge } from "./design-system"
 import type { BillingParty, CrmRecord } from "./types"
 import { downloadInvoicePdf, invoiceForDisplay, styledInvoiceStatus } from "./invoice-data"
 import type { FinanceCurrency, FinanceLedgerEntry, FinanceModel } from "./finance-utils"
-import { cash, dataOf, dateGap, dateKey, dateLabel, downloadCsv, financeExpenseCategories, financeInvoiceStatuses, invoiceNumber, monthKey, monthLabel } from "./finance-utils"
+import { cash, currencyLabel, dataOf, dateGap, dateKey, dateLabel, downloadCsv, financeExpenseCategories, financeInvoiceStatuses, invoiceNumber, monthKey, monthLabel } from "./finance-utils"
 import { deleteCrmRecord } from "./delete-record"
 import { confirmAction } from "./confirm-dialog"
 
@@ -79,6 +79,30 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
   const [error, setError] = useState("")
   const [statusBusy, setStatusBusy] = useState("")
   const [reopen, setReopen] = useState<{ invoice: CrmRecord; reason: string } | null>(null)
+  // International invoice into a PKR account: ask for the PKR actually received before posting it.
+  const [received, setReceived] = useState<{ invoice: CrmRecord; report?: PaymentReport; value: string } | null>(null)
+  const isCross = (invoice: CrmRecord) => { const bank = model.find(dataOf(invoice).bank); return Boolean(bank) && currencyLabel(dataOf(bank).currency) !== model.currencyForInvoice(invoice) }
+  const bankCurrencyOf = (invoice: CrmRecord) => currencyLabel(dataOf(model.find(dataOf(invoice).bank)).currency)
+
+  async function postReceived() {
+    if (!received) return
+    const { invoice, report, value } = received
+    const bankAmount = Number(value)
+    if (!(bankAmount > 0)) { setError(`Enter the ${bankCurrencyOf(invoice)} amount received in the bank.`); return }
+    setStatusBusy(invoice.id)
+    setError("")
+    try {
+      if (report?.id) await crmAction({ action: "confirmPaymentReport", id: invoice.id, version: invoice.version, reportId: report.id, bankAmount })
+      else await crmAction({ action: "settleInvoice", id: invoice.id, version: invoice.version, bankAmount })
+      setReceived(null)
+      await refreshCrm()
+    } catch (cause) {
+      if (cause instanceof CrmActionError && cause.status === 409) await refreshCrm().catch(() => {})
+      setError(cause instanceof Error ? cause.message : "The payment could not be recorded.")
+    } finally {
+      setStatusBusy("")
+    }
+  }
 
   /** Paid -> Pending: reverses every payment on the invoice and its bank credit, with a reason kept in the invoice history. */
   async function confirmReopen() {
@@ -131,6 +155,7 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
 
   async function changeInvoiceStatus(invoice: CrmRecord, next: string) {
     if (next === "Reopen") { setReopen({ invoice, reason: "" }); return }
+    if (next === "Paid" && isCross(invoice)) { setReceived({ invoice, value: "" }); return }
     const number = invoiceNumber(invoice, model.invoices)
     const message = next === "Paid" ? `Mark ${number} as paid? The full remaining balance is recorded as received in the invoice's receiving bank, and the client sees it as paid.` : next === "Void" ? `Void ${number}? Posted payments cannot be voided.` : `Reopen ${number} as pending?`
     if (!await confirmAction({ title: next === "Paid" ? `Mark ${number} as paid?` : next === "Void" ? `Void ${number}?` : `Reopen ${number}?`, message, confirmLabel: next === "Paid" ? "Mark as paid" : next === "Void" ? "Void invoice" : "Reopen", tone: next === "Void" ? "danger" : "default" })) return
@@ -150,6 +175,7 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
 
   async function confirmReport(invoice: CrmRecord, report: PaymentReport) {
     if (!report.id) return
+    if (isCross(invoice)) { setReceived({ invoice, report, value: "" }); return }
     setConfirming(`${invoice.id}:${report.id}`)
     setError("")
     try {
@@ -307,6 +333,12 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
         <DateFilter label="From" value={from} onChange={setFrom} /><DateFilter label="To" value={to} onChange={setTo} />
       </SearchFilter>
       {error ? <p className="finance-inline-error" role="alert">{error}</p> : null}
+      {received ? <div className="finance-reopen" role="dialog" aria-labelledby="received-title">
+        <h3 id="received-title">{received.report ? "Confirm" : "Mark"} {invoiceNumber(received.invoice, model.invoices)} {received.report ? "payment" : "as paid"}</h3>
+        <p>This invoice is in {model.currencyForInvoice(received.invoice)} and is received into a {bankCurrencyOf(received.invoice)} account. It settles {cash(received.report ? Number(received.report.amount || 0) : model.invoiceDue(received.invoice), model.currencyForInvoice(received.invoice))}. Enter the {bankCurrencyOf(received.invoice)} that actually arrived; finance and the bank balance use this amount.</p>
+        <label>Received in bank ({bankCurrencyOf(received.invoice)})<input type="number" min="0.01" step="0.01" autoFocus value={received.value} onChange={(event) => setReceived({ ...received, value: event.target.value })} placeholder="e.g. 278500" /></label>
+        <div><button className="button-secondary" type="button" disabled={statusBusy === received.invoice.id} onClick={() => setReceived(null)}>Cancel</button><button className="button-primary" type="button" disabled={statusBusy === received.invoice.id || !(Number(received.value) > 0)} onClick={() => void postReceived()}>{statusBusy === received.invoice.id ? "Saving…" : received.report ? "Confirm payment" : "Mark as paid"}</button></div>
+      </div> : null}
       {reopen ? <div className="finance-reopen" role="dialog" aria-labelledby="reopen-title">
         <h3 id="reopen-title">Change {invoiceNumber(reopen.invoice, model.invoices)} back to pending?</h3>
         <p>{cash(model.invoicePaid(reopen.invoice), model.currencyForInvoice(reopen.invoice))} recorded on this invoice will be reversed: the payment is removed and the receiving bank balance goes down by the same amount. The reason is saved in the invoice history.</p>
@@ -326,6 +358,12 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
     <section className="finance-panel finance-reports-pending">
       <div className="finance-panel-heading"><div><h2>Payment reports to review</h2><p>Client-submitted transfers awaiting confirmation. Confirming posts the payment to the bank ledger.</p></div><StatusBadge status={`${pendingReports.length} pending`} /></div>
       {error ? <p className="finance-inline-error" role="alert">{error}</p> : null}
+      {received ? <div className="finance-reopen" role="dialog" aria-labelledby="received-title">
+        <h3 id="received-title">{received.report ? "Confirm" : "Mark"} {invoiceNumber(received.invoice, model.invoices)} {received.report ? "payment" : "as paid"}</h3>
+        <p>This invoice is in {model.currencyForInvoice(received.invoice)} and is received into a {bankCurrencyOf(received.invoice)} account. It settles {cash(received.report ? Number(received.report.amount || 0) : model.invoiceDue(received.invoice), model.currencyForInvoice(received.invoice))}. Enter the {bankCurrencyOf(received.invoice)} that actually arrived; finance and the bank balance use this amount.</p>
+        <label>Received in bank ({bankCurrencyOf(received.invoice)})<input type="number" min="0.01" step="0.01" autoFocus value={received.value} onChange={(event) => setReceived({ ...received, value: event.target.value })} placeholder="e.g. 278500" /></label>
+        <div><button className="button-secondary" type="button" disabled={statusBusy === received.invoice.id} onClick={() => setReceived(null)}>Cancel</button><button className="button-primary" type="button" disabled={statusBusy === received.invoice.id || !(Number(received.value) > 0)} onClick={() => void postReceived()}>{statusBusy === received.invoice.id ? "Saving…" : received.report ? "Confirm payment" : "Mark as paid"}</button></div>
+      </div> : null}
       {pendingReports.length ? pendingReports.map(({ invoice, report }) => {
         const proofHref = report.proof?.id ? `/api/growiz/files?record=${encodeURIComponent(invoice.id)}&kind=invoice&file=${encodeURIComponent(report.proof.id)}` : ""
         const pendingId = `${invoice.id}:${report.id}`
@@ -342,7 +380,7 @@ export function FinanceRecordTabs({ tab, model, businessProfile, currency, onOpe
           const invoice = model.find(data.invoice)
           const proof = data.proof as { id?: string; name?: string } | undefined
           const proofHref = proof?.id ? invoice ? `/api/growiz/files?record=${encodeURIComponent(invoice.id)}&kind=invoice&file=${encodeURIComponent(proof.id)}` : `/api/growiz/files?record=${encodeURIComponent(payment.id)}&kind=payment&file=${encodeURIComponent(proof.id)}` : ""
-          return <tr key={payment.id}><td>{dateLabel(data.date)}</td><td>{invoice ? invoiceNumber(invoice, model.invoices) : "Manual credit"}<small>{invoice?.name || payment.name}</small></td><td>{model.clientName(payment)}</td><td>{model.find(data.bank)?.name || "—"}</td><td>{cash(data.amount, model.currencyForPayment(payment))}</td><td>{String(data.method || "Bank transfer")}</td><td>{String(data.reference || "—")}</td><td>{proofHref ? <a href={proofHref} target="_blank" rel="noopener noreferrer">{proof?.name || "Proof"}</a> : "—"}</td><td><StatusBadge status={Array.isArray(data.edits) && data.edits.length ? "Edited" : "Posted"} /></td><td><span className="finance-row-actions"><button className="button-secondary" type="button" aria-label={`Edit payment ${payment.name}`} onClick={() => onEditRecord(payment)}>Edit</button><button className="finance-danger-button" type="button" aria-label={`Delete payment ${payment.name}`} onClick={() => void deleteCrmRecord(payment).catch((cause) => setError(cause instanceof Error ? cause.message : "The payment could not be deleted."))}>Delete</button></span></td></tr>
+          return <tr key={payment.id}><td>{dateLabel(data.date)}</td><td>{invoice ? invoiceNumber(invoice, model.invoices) : "Manual credit"}<small>{invoice?.name || payment.name}</small></td><td>{model.clientName(payment)}</td><td>{model.find(data.bank)?.name || "—"}</td><td>{cash(data.amount, model.currencyForPayment(payment))}{data.invoiceAmount !== undefined ? <small>for {cash(data.invoiceAmount, String(data.invoiceCurrency || ""))}</small> : null}</td><td>{String(data.method || "Bank transfer")}</td><td>{String(data.reference || "—")}</td><td>{proofHref ? <a href={proofHref} target="_blank" rel="noopener noreferrer">{proof?.name || "Proof"}</a> : "—"}</td><td><StatusBadge status={Array.isArray(data.edits) && data.edits.length ? "Edited" : "Posted"} /></td><td><span className="finance-row-actions"><button className="button-secondary" type="button" aria-label={`Edit payment ${payment.name}`} onClick={() => onEditRecord(payment)}>Edit</button><button className="finance-danger-button" type="button" aria-label={`Delete payment ${payment.name}`} onClick={() => void deleteCrmRecord(payment).catch((cause) => setError(cause instanceof Error ? cause.message : "The payment could not be deleted."))}>Delete</button></span></td></tr>
         }) : <tr><td colSpan={10}><p className="finance-empty">{model.payments.length ? "No payments match these filters." : "No posted payments yet. Record a payment or manual credit."}</p></td></tr>}
       </tbody></FinanceTable>
     </section>
