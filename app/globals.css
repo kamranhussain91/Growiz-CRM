@@ -2863,3 +2863,18 @@ html:has(.login-page) { background: #F7F6FB; }
 .terms-gate-check { display: flex; gap: 10px; align-items: flex-start; margin: 4px 0 18px; font-size: 14px; line-height: 1.5; }
 .terms-gate-check input { margin-top: 3px; }
 .terms-gate-card .button-primary { width: 100%; justify-content: center; }
+
+/* Login: slightly wider card; everything (incl. Google, Privacy · Terms) fits without scrolling */
+.login-shell { gap: clamp(14px, 2.6dvh, 24px); padding-block: clamp(16px, 3dvh, 32px); }
+.login-shell > .login-card { inline-size: min(480px, 100%); gap: clamp(16px, 2.4dvh, 24px); padding: clamp(24px, 3.6dvh, 36px) 44px clamp(26px, 3.8dvh, 40px); }
+.login-shell .login-brand { inline-size: clamp(168px, 22dvh, 208px); }
+.login-form { gap: clamp(14px, 2.2dvh, 20px); }
+.login-divider { margin: 0; }
+.login-shell .login-footer + .login-legal { margin-top: calc(-1 * clamp(8px, 1.6dvh, 16px)); }
+@media (max-height: 760px) {
+  .login-field input { height: 46px; }
+  .login-form .login-submit { height: 48px; }
+  .login-card h1 { font-size: 24px; }
+}
+@media (max-width: 480px) { .login-shell > .login-card { padding: 26px 22px 28px; } }
+.login-google-block:not([hidden]) { display: grid; gap: clamp(12px, 2dvh, 16px); }
