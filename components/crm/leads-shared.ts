@@ -191,6 +191,7 @@ export const DEAL_CURRENCIES = [
   { code: "SAR", label: "SAR · Saudi Riyal", symbol: "SAR" },
   { code: "GBP", label: "GBP · British Pound", symbol: "£" },
   { code: "EUR", label: "EUR · Euro", symbol: "€" },
+  { code: "AUD", label: "AUD · Australian Dollar", symbol: "A$" },
 ] as const
 export type DealCurrency = (typeof DEAL_CURRENCIES)[number]["code"]
 
@@ -198,7 +199,7 @@ export type DealCurrency = (typeof DEAL_CURRENCIES)[number]["code"]
 export function dealMoney(value: number, currency: string = "PKR") {
   const info = DEAL_CURRENCIES.find((item) => item.code === currency) || DEAL_CURRENCIES[0]
   const amount = (Math.round(value * 100) / 100).toLocaleString("en", { maximumFractionDigits: 2 })
-  return info.symbol.length === 1 ? `${info.symbol}${amount}` : `${info.symbol} ${amount}`
+  return info.symbol.length === 1 || info.symbol === "A$" ? `${info.symbol}${amount}` : `${info.symbol} ${amount}`
 }
 
 /** Won totals per currency, biggest first: "Rs 30,250,000 · $5,000" */
