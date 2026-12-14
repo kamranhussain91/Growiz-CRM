@@ -36,13 +36,14 @@ export function DocumentsPage({ state, onNavigate }: { state: CrmState; onNaviga
   const admin = isAdminRole(state.user.role)
   const portalRole = clientRoleOf(state.user)
   const seesAgreements = admin || portalRole === "owner"
-  const tabs = [...(seesAgreements ? ["Agreements & proposals"] : []), ...(admin ? ["Templates"] : []), "Brand kit"] as const
+  // Clients see only their agreements; templates and brand kits are for the agency owner and admins.
+  const tabs = [...(seesAgreements ? ["Agreements & proposals"] : []), ...(admin ? ["Templates", "Brand kit"] : [])] as const
   const [tab, setTab] = useState<string>(tabs[0])
   return <div className="portal-page documents-page">
-    <PageHeader eyebrow="DOCUMENTS" title="Documents" description={admin ? "Agreements and proposals with e-signature, reusable templates, and each client's brand kit." : seesAgreements ? "Your agreements with Growiz Media, your brand kit, and your invoices." : "Your brand kit: logo files, colours, fonts and guidelines."}
+    <PageHeader eyebrow="DOCUMENTS" title="Documents" description={admin ? "Agreements and proposals with e-signature, reusable templates, and each client's brand kit." : "Your agreements with Growiz Media. Sign, download and keep them here."}
       actions={portalRole === "owner" ? <button className="button-secondary" type="button" onClick={() => onNavigate("client")}>Invoices</button> : null} />
     {tabs.length > 1 ? <nav className="portal-tabs" aria-label="Documents sections">{tabs.map((name) => <button key={name} type="button" aria-current={tab === name ? "page" : undefined} onClick={() => setTab(name)}>{name === "Brand kit" ? <Palette aria-hidden="true" /> : name === "Templates" ? <FilePlus2 aria-hidden="true" /> : <FileSignature aria-hidden="true" />}{name === "Agreements & proposals" && !admin ? "Agreements" : name}</button>)}</nav> : null}
-    {tab === "Agreements & proposals" ? <AgreementsTab state={state} admin={admin} /> : tab === "Templates" ? <TemplatesTab /> : <BrandKitTab state={state} admin={admin} />}
+    {tab === "Agreements & proposals" ? <AgreementsTab state={state} admin={admin} /> : tab === "Templates" ? <TemplatesTab /> : admin ? <BrandKitTab state={state} admin={admin} /> : null}
   </div>
 }
 

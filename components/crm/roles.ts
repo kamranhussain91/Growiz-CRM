@@ -60,10 +60,10 @@ export function canManageCampaigns(role: CrmRole | undefined | null) {
 export type ClientRole = "owner" | "manager" | "sales" | "accountant" | "viewer"
 export const CLIENT_ROLE_LABELS: Record<ClientRole, string> = { owner: "Business owner", manager: "Manager", sales: "Sales staff", accountant: "Accountant", viewer: "Viewer" }
 export const CLIENT_ROLE_HINTS: Record<Exclude<ClientRole, "owner">, string> = {
-  manager: "Dashboard, leads, approvals, requests, content, reports and brand kit. No invoices or agreements.",
+  manager: "Dashboard, leads, approvals, requests, content and reports. No invoices or agreements.",
   sales: "Only the leads assigned to them.",
   accountant: "Invoices and payments only.",
-  viewer: "Dashboard, leads, content, reports and brand kit, read only.",
+  viewer: "Dashboard, leads, content and reports, read only.",
 }
 
 /** The client-side role of a client login (the business owner when not set). */

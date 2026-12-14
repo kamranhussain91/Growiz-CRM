@@ -98,8 +98,8 @@ function canSeeItem(id: string, role: CrmRole, staff = false, user?: Pick<CrmUse
     if (id === "leads") return can("leads")
     if (id === "content") return can("content")
     if (id === "monthly-reports") return can("reports")
-    // Documents holds agreements (owner only) and the brand kit (owner, manager, viewer).
-    if (id === "documents") return can("work")
+    // Documents holds the client's agreements: the business owner only.
+    if (id === "documents") return can("documents")
     return false
   }
   if (id === "requests" || id === "monthly-reports" || id === "documents") return role === "owner" || role === "admin"
