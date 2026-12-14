@@ -12,6 +12,8 @@ export type CrmUser = {
   clientStaff?: boolean
   /** For client logins: the business owner, or the role the owner gave this person. */
   clientRole?: "owner" | "manager" | "sales" | "accountant" | "viewer"
+  /** Time-limited access (freelancers): epoch ms when access ends. */
+  accessUntil?: number
   /** Client has accepted the current portal terms and privacy policy. */
   termsAccepted?: boolean
 }
@@ -37,6 +39,9 @@ export type CrmMember = {
   last_active?: number
   pendingInvite?: boolean | number
   hasPassword?: boolean | number
+  access_until?: number
+  hourly_cost?: number
+  weekly_hours?: number
 }
 
 export type CrmMeetingAction = { id: string; title: string; dueDate?: string; assignee?: string; taskId?: string }

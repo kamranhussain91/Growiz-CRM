@@ -15,6 +15,7 @@ import { crmAction } from "./client-api"
 import { clientCan, clientRoleOf, isAdminRole, isTeamRole, roleLabel } from "./roles"
 import { ClientKpis, PortalHighlights, usePortalDashboard } from "./client-dashboard"
 import { ClientTeamDialog } from "./client-team-dialog"
+import { DeliverablesPanel } from "./deliverables"
 
 type OverviewProps = {
   state: CrmState
@@ -377,6 +378,7 @@ function TeamOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }:
         <StatCard label="Waiting for approval" value={waiting.length} detail="In review with an admin or the client" tone={waiting.length ? "warning" : "default"} onClick={() => setFilter("waiting")} />
       </div>
       <MeetingCalendar state={state} onOpenClientMeetings={onOpenClientMeetings} onNavigate={onNavigate} />
+      <DeliverablesPanel state={state} mode="team" />
       <div className="overview-columns overview-columns-team">
         <Panel title={filter === "overdue" ? "Overdue" : filter === "today" ? "Due today" : filter === "week" ? "Due this week" : filter === "waiting" ? "Waiting on client" : "My open work"} detail={`${filteredTasks.length} task${filteredTasks.length === 1 ? "" : "s"}`} action={<button type="button" className="inline-action" onClick={() => onNavigate("task")}>All tasks</button>}>
           <div className="quick-filters" role="group" aria-label="Filter my tasks">
@@ -476,6 +478,7 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings,
         ))}</div> : <EmptyState title="Nothing needs your attention" description="Creative approvals and invoices due soon will appear here." />}
       </Panel>
       <MeetingCalendar state={state} onOpenClientMeetings={onOpenClientMeetings} onNavigate={onNavigate} />
+      {canWork ? <DeliverablesPanel state={state} mode="client" /> : null}
       <div className="stat-grid stat-grid-client">
         <StatCard label="Waiting for your approval" value={reviewCreatives.filter((record) => rowStatus(record).toLowerCase() === "in review").length + tasks.filter((record) => rowStatus(record).toLowerCase() === "in review").length} detail="Creatives and work ready to approve" tone={reviewCreatives.length || tasks.some((record) => rowStatus(record).toLowerCase() === "in review") ? "warning" : "default"} onClick={() => onNavigate("task")} />
         <StatCard label="Tasks complete" value={`${completion}%`} detail={`${counts[3]} of ${totalTasks} tasks`} onClick={() => onNavigate("task")} />

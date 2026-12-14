@@ -54,7 +54,11 @@ export type LeadCounts = {
 export const STAGES: LeadStage[] = ["new", "contacted", "interested", "meeting", "won", "lost", "unreachable", "junk"]
 export const BOARD_STAGES: LeadStage[] = ["new", "contacted", "interested", "meeting", "won", "lost", "unreachable", "junk"]
 
+let stageOverrides: Partial<Record<string, string>> = {}
+/** The agency's own pipeline renames a few stages (Interested → Qualified, Won → Won · client). */
+export function setStageLabelOverrides(map: Partial<Record<string, string>>) { stageOverrides = map }
 export function stageLabel(stage: LeadStage, meetingLabel = "Meeting") {
+  if (stageOverrides[stage]) return stageOverrides[stage] as string
   return ({ new: "New", contacted: "Contacted", interested: "Interested", meeting: meetingLabel, won: "Won", lost: "Lost", unreachable: "Not reachable", junk: "Junk" } as const)[stage] || stage
 }
 

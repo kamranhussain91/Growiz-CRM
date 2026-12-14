@@ -1,16 +1,19 @@
 import type { CrmRole } from "./types"
 
 /** Roles that deliver client work. They only see their assigned clients and never see finance. */
-export const TEAM_ROLES = ["team", "marketer", "designer", "video_editor"] as const
+export const TEAM_ROLES = ["team", "marketer", "designer", "video_editor", "account_manager", "content_manager", "freelancer"] as const
 /** Creative-only roles: no campaigns, ad budgets or client contact details. */
-export const CREATIVE_ROLES = ["designer", "video_editor"] as const
+export const CREATIVE_ROLES = ["designer", "video_editor", "content_manager", "freelancer"] as const
 export const ADMIN_ROLES = ["owner", "admin"] as const
 
 export const ROLE_LABELS: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
   team: "Team member",
-  marketer: "Marketer",
+  account_manager: "Account manager",
+  marketer: "Media buyer",
+  content_manager: "Content / social manager",
+  freelancer: "Freelancer",
   designer: "Designer",
   video_editor: "Video editor",
   client: "Client",
@@ -26,7 +29,7 @@ export function isAdminRole(role: CrmRole | undefined | null) {
 
 /** Only admins and the client who owns the invoice can see invoices and payments. */
 export function canSeeBilling(role: CrmRole | undefined | null) {
-  return isAdminRole(role) || role === "client"
+  return isAdminRole(role) || role === "client" || role === "account_manager"
 }
 
 export function roleLabel(role: CrmRole | undefined | null) {
@@ -54,7 +57,18 @@ export function canSeeCampaigns(role: CrmRole | undefined | null) {
 }
 
 export function canManageCampaigns(role: CrmRole | undefined | null) {
-  return isAdminRole(role) || role === "team" || role === "marketer"
+  return isAdminRole(role) || role === "team" || role === "marketer" || role === "account_manager"
+}
+
+/** What each agency role is for, shown when granting access. */
+export const TEAM_ROLE_HINTS: Record<string, string> = {
+  team: "Tasks, campaigns, creatives and files for the clients you assign.",
+  account_manager: "Owns client communication for assigned clients: tasks, campaigns, Lead Quality, and their invoices (read only). Gets client-health alerts.",
+  marketer: "Ads and Lead Quality for assigned clients. No finance.",
+  content_manager: "Content calendar, creatives and tasks for assigned clients. No campaigns, ad budgets, contacts or finance.",
+  designer: "Tasks, creatives and files for assigned clients only.",
+  video_editor: "Tasks, creatives and files for assigned clients only.",
+  freelancer: "Tasks, creatives and files for chosen clients only, until the access end date.",
 }
 
 export type ClientRole = "owner" | "manager" | "sales" | "accountant" | "viewer"

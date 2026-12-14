@@ -116,11 +116,11 @@ export function LeadQualityPage({ state }: { state: CrmState }) {
   </div>
 }
 
-function ClientQuality({ isAdmin, clientId, clientName, range, onRange, serviceAccount, sheetsReady, onBack }: { isAdmin: boolean; clientId: string; clientName: string; range: DateRangeValue; onRange: (next: DateRangeValue) => void; serviceAccount: string; sheetsReady: boolean; onBack: () => void }) {
+export function ClientQuality({ isAdmin, clientId, clientName, range, onRange, serviceAccount, sheetsReady, onBack, eyebrow = "LEAD QUALITY", initialTab = "performance", header }: { isAdmin: boolean; clientId: string; clientName: string; range: DateRangeValue; onRange: (next: DateRangeValue) => void; serviceAccount: string; sheetsReady: boolean; onBack?: () => void; eyebrow?: string; initialTab?: "performance" | "connectivity"; header?: ReactNode }) {
   const [stats, setStats] = useState<Stats | null>(null)
   const [error, setError] = useState("")
   const [groupBy, setGroupBy] = useState<"campaigns" | "ads">("campaigns")
-  const [tab, setTab] = useState<"performance" | "connectivity">("performance")
+  const [tab, setTab] = useState<"performance" | "connectivity">(initialTab)
   const load = useCallback(async () => {
     try { setStats(await crmAction<Stats & { ok?: boolean }>({ action: "leadStats", client: clientId, ...rangeParams(range) })); setError("") }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Lead quality could not be loaded.") }
@@ -136,8 +136,9 @@ function ClientQuality({ isAdmin, clientId, clientName, range, onRange, serviceA
   const groups = stats ? (groupBy === "campaigns" ? stats.campaigns : stats.ads) : []
 
   return <div className="lead-quality-page">
-    <button className="lq-back" type="button" onClick={onBack}><ArrowLeft aria-hidden="true" /> All clients</button>
-    <PageHeader eyebrow="LEAD QUALITY" title={clientName} actions={<DateRangeControl compact value={range.preset === "custom" ? range : { ...range, since: range.since || isoDay(-29), until: range.until || isoDay(0) }} onChange={onRange} />} />
+    {onBack ? <button className="lq-back" type="button" onClick={onBack}><ArrowLeft aria-hidden="true" /> All clients</button> : null}
+    {header}
+    <PageHeader eyebrow={eyebrow} title={clientName} actions={<DateRangeControl compact value={range.preset === "custom" ? range : { ...range, since: range.since || isoDay(-29), until: range.until || isoDay(0) }} onChange={onRange} />} />
     {isAdmin ? <div className="lq-tabs" role="tablist" aria-label="Client lead views"><button type="button" role="tab" aria-selected={tab === "performance"} onClick={() => setTab("performance")}>Performance</button><button type="button" role="tab" aria-selected={tab === "connectivity"} onClick={() => setTab("connectivity")}>Lead Connectivity</button></div> : null}
     {tab === "connectivity" && isAdmin ? <LeadConnectivity clientId={clientId} sources={stats?.sources || []} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onChanged={() => void load()} /> : error ? <EmptyState title="Lead quality could not be loaded" description={error} action={<button className="button-primary" type="button" onClick={() => void load()}>Try again</button>} /> : !stats || !t ? <div className="leads-skeleton" aria-busy="true"><span /><span /><span /><span /></div> : <>
       <div className="leads-stats is-stages">

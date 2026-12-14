@@ -39,6 +39,8 @@ const PeoplePage = lazyTab("member", () => import("@/components/crm/people-page"
 const SettingsPage = lazyTab("settings", () => import("@/components/crm/settings-page").then((mod) => ({ default: mod.SettingsPage })))
 const LeadsPage = lazyTab("leads", () => import("@/components/crm/leads-page").then((mod) => ({ default: mod.LeadsPage })))
 const LeadQualityPage = lazyTab("lead-quality", () => import("@/components/crm/lead-quality-page").then((mod) => ({ default: mod.LeadQualityPage })))
+const AgencyPipelinePage = lazyTab("lead", () => import("@/components/crm/agency-pipeline-page").then((mod) => ({ default: mod.AgencyPipelinePage })))
+const OperationsPage = lazyTab("operations", () => import("@/components/crm/operations-page").then((mod) => ({ default: mod.OperationsPage })))
 const RequestsPage = lazyTab("requests", () => import("@/components/crm/requests-page").then((mod) => ({ default: mod.RequestsPage })))
 const ContentCalendarPage = lazyTab("content", () => import("@/components/crm/content-calendar-page").then((mod) => ({ default: mod.ContentCalendarPage })))
 const ReportsPage = lazyTab("monthly-reports", () => import("@/components/crm/reports-page").then((mod) => ({ default: mod.ReportsPage })))
@@ -75,7 +77,8 @@ declare global {
 
 const routeLabels: Record<string, string> = {
   overview: "Overview",
-  lead: "Pipeline",
+  lead: "Sales pipeline",
+  operations: "Operations",
   client: "Clients",
   task: "Tasks",
   requests: "Requests",
@@ -235,7 +238,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v16"
+    script.src = "/ui.mjs?v=crm-workspace-v17"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 
@@ -358,6 +361,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   const showFinance = Boolean(crm && route === "finance" && ["owner", "admin"].includes(crm.user.role) && !locked)
   const showLeads = Boolean(crm && route === "leads" && crm.user.role === "client" && !locked)
   const showLeadQuality = Boolean(crm && route === "lead-quality" && canManageCampaigns(crm.user.role) && !locked)
+  const showOperations = Boolean(crm && route === "operations" && ["owner", "admin"].includes(crm.user.role) && !locked)
   const showRequests = Boolean(crm && route === "requests" && canSeeRoute("requests", crm.user) && !locked)
   const showContent = Boolean(crm && route === "content" && canSeeRoute("content", crm.user) && !locked)
   const showReports = Boolean(crm && route === "monthly-reports" && canSeeRoute("monthly-reports", crm.user) && !locked)
@@ -391,12 +395,13 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
         <main className="main-content" id="main-content" aria-busy={!crm && !error && !locked}>
           {error && !crm && !locked ? <section className="load-error" role="alert"><AlertTriangle aria-hidden="true" /><h1>Workspace unavailable</h1><p>{error}</p><div className="page-header-actions"><button className="button-secondary" type="button" onClick={() => { setError(""); void window.GROWIZ_REFRESH?.() }}>Retry</button><a href="/login">Return to sign in</a></div></section> : null}
           {!crm && !error && !locked ? <GrowizLoading kind="workspace" /> : null}
-          <div id="app" className="app-view" aria-live="polite" aria-busy={!crm && !locked} hidden={!locked && (!crm || showOverview || showCampaigns || showAssets || showPipeline || showClients || showTasks || showPeople || showPreferences || showFinance || showSettings || showLeads || showLeadQuality || showRequests || showContent || showReports || showDocuments)} />
+          <div id="app" className="app-view" aria-live="polite" aria-busy={!crm && !locked} hidden={!locked && (!crm || showOverview || showCampaigns || showAssets || showPipeline || showClients || showTasks || showPeople || showPreferences || showFinance || showSettings || showLeads || showLeadQuality || showOperations || showRequests || showContent || showReports || showDocuments)} />
           <Suspense fallback={<GrowizLoading />}>
           {showOverview && crm ? <Overview state={crm} onNavigate={navigate} onOpenRecord={openRecord} onOpenClientMeetings={openClientMeetings} onRequestTask={crm.user.role === "client" ? () => createRecord("task", crm.user.client || "") : undefined} /> : null}
           {showCampaigns && crm ? <CampaignsPage state={crm} onCreate={(kind) => createRecord(kind)} onEdit={editRecord} /> : null}
           {showAssets && crm ? <CreativeAssetsPage state={crm} onEdit={editRecord} clientFilterId={clientFilterId} /> : null}
-          {showPipeline && crm ? <PipelinePage state={crm} onCreate={() => createRecord("lead")} onEdit={editRecord} onOpenClient={openClientHub} /> : null}
+          {showPipeline && crm ? ["owner", "admin"].includes(crm.user.role) ? <AgencyPipelinePage state={crm} onCreate={() => createRecord("lead")} onEdit={editRecord} onOpenClient={openClientHub} onNavigate={navigate} /> : <PipelinePage state={crm} onCreate={() => createRecord("lead")} onEdit={editRecord} onOpenClient={openClientHub} /> : null}
+          {showOperations && crm ? <OperationsPage state={crm} onOpenClient={openClientHub} /> : null}
           {showClients && crm ? <ClientsPage state={crm} onCreate={createRecord} onEdit={editRecord} initialClientId={openedClientId} initialTab={openedClientTab} /> : null}
           {showTasks && crm ? <TasksPage state={crm} onCreate={() => createRecord("task")} onEdit={editRecord} /> : null}
           {showPeople && crm ? <PeoplePage state={crm} initialSearch={peopleSearch} /> : null}

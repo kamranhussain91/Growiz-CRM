@@ -1,14 +1,21 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { CalendarClock, Download, Users, LayoutGrid, List, Mail, MessageCircle, Phone, Plus, Search, Trash2, Upload, X } from "lucide-react"
 import type { CrmState } from "./types"
-import { crmAction } from "./client-api"
+import { crmAction as baseAction } from "./client-api"
+import type { ReactNode } from "react"
+
+// The same page runs the agency's own sales pipeline (owner/admin): every call then targets the agency pipeline.
+let pipelineScope: "" | "agency" = ""
+function crmAction<T extends object = Record<string, unknown>>(payload: Record<string, unknown>) {
+  return baseAction<T>(pipelineScope ? { ...payload, pipeline: pipelineScope } : payload)
+}
 import { confirmAction } from "./confirm-dialog"
 import { showToast } from "./feedback"
 import { EmptyState, PageHeader, StatCard } from "./design-system"
 import { DateRangeControl, rangeDates, rangeLabel, type DateRangeValue } from "./ads-manager"
-import { ago, BOARD_STAGES, countLeads, downloadText, guessMapping, MAPPING_FIELDS, minutesLabel, parseCsv, pct, pkr, SOURCE_LABEL, STAGES, stageLabel, toCsv, type Lead, type LeadSourceInfo, type LeadStage, type LeadPerson, plural, DEAL_CURRENCIES, dealMoney, wonTotals } from "./leads-shared"
+import { setStageLabelOverrides, ago, BOARD_STAGES, countLeads, downloadText, guessMapping, MAPPING_FIELDS, minutesLabel, parseCsv, pct, pkr, SOURCE_LABEL, STAGES, stageLabel, toCsv, type Lead, type LeadSourceInfo, type LeadStage, type LeadPerson, plural, DEAL_CURRENCIES, dealMoney, wonTotals } from "./leads-shared"
 import "./leads.css"
 import { ClientTeamDialog } from "./client-team-dialog"
 import { clientRoleOf } from "./roles"
@@ -30,7 +37,9 @@ function whatsappLink(lead: Lead) {
   return `https://wa.me/${lead.phone}?text=${encodeURIComponent(text)}`
 }
 
-export function LeadsPage({ state }: { state: CrmState }) {
+export function LeadsPage({ state, scope = "", dealPanel, headerExtra, onLoaded }: { state: CrmState; scope?: "" | "agency"; dealPanel?: (lead: Lead, reload: () => void) => ReactNode; headerExtra?: ReactNode; onLoaded?: (leads: Lead[]) => void }) {
+  useLayoutEffect(() => { pipelineScope = scope; return () => { pipelineScope = "" } }, [scope])
+  setStageLabelOverrides(scope === "agency" ? { interested: "Qualified", won: "Won · client" } : {})
   const [data, setData] = useState<ListResult | null>(null)
   const [error, setError] = useState("")
   const [range, setRange] = useState<DateRangeValue>(ALL_TIME)
@@ -45,11 +54,13 @@ export function LeadsPage({ state }: { state: CrmState }) {
   const [dialog, setDialog] = useState<"" | "add" | "import" | "team">("")
   const [assigneeFilter, setAssigneeFilter] = useState("")
   const loading = useRef(false)
+  const onLoadedRef = useRef(onLoaded)
+  onLoadedRef.current = onLoaded
 
   const load = useCallback(async (quiet = false) => {
     if (loading.current) return
     loading.current = true
-    try { setData(await crmAction<ListResult & { ok?: boolean }>({ action: "leadsList" })); setError("") }
+    try { const result = await crmAction<ListResult & { ok?: boolean }>({ action: "leadsList" }); setData(result); onLoadedRef.current?.(result.leads); setError("") }
     catch (caught) { if (!quiet) setError(caught instanceof Error ? caught.message : "Leads could not be loaded.") }
     finally { loading.current = false }
   }, [])
@@ -141,13 +152,14 @@ export function LeadsPage({ state }: { state: CrmState }) {
   if (!data) return <div className="leads-page"><PageHeader eyebrow="LEADS" title="Leads" description="Loading your leads…" /><div className="leads-skeleton" aria-busy="true"><span /><span /><span /><span /></div></div>
 
   return <div className="leads-page">
-    <PageHeader eyebrow={`LEADS · ${state.records.find((record) => record.kind === "client" && record.id === state.user.client)?.name || "YOUR BUSINESS"}`.toUpperCase()} title={isStaff ? "My leads" : "Leads"} description={isStaff ? "Leads assigned to you. Call or WhatsApp, move each lead forward and never miss a follow-up." : "Every enquiry from your ads in one place. Call or WhatsApp, move each lead forward and never miss a follow-up."}
+    <PageHeader eyebrow={scope === "agency" ? "GROWIZ MEDIA · SALES" : `LEADS · ${state.records.find((record) => record.kind === "client" && record.id === state.user.client)?.name || "YOUR BUSINESS"}`.toUpperCase()} title={scope === "agency" ? "Sales pipeline" : isStaff ? "My leads" : "Leads"} description={scope === "agency" ? "Your own prospects from Meta lead forms, Google Sheets and manual entries. Move them through trial, proposal and contract; Meta gets every stage." : isStaff ? "Leads assigned to you. Call or WhatsApp, move each lead forward and never miss a follow-up." : "Every enquiry from your ads in one place. Call or WhatsApp, move each lead forward and never miss a follow-up."}
       actions={<>
-        {portalRole === "owner" ? <button className="button-secondary" type="button" onClick={() => setDialog("team")}><Users aria-hidden="true" /> Team</button> : null}
+        {portalRole === "owner" && !scope ? <button className="button-secondary" type="button" onClick={() => setDialog("team")}><Users aria-hidden="true" /> Team</button> : null}
         {!isStaff && !viewOnly ? <button className="button-secondary" type="button" onClick={() => setDialog("import")}><Upload aria-hidden="true" /> Import CSV</button> : null}
         <button className="button-secondary" type="button" disabled={!filtered.length} onClick={() => exportCsv(filtered)}><Download aria-hidden="true" /> Export</button>
         {!viewOnly ? <button className="button-primary" type="button" onClick={() => setDialog("add")}><Plus aria-hidden="true" /> Add lead</button> : null}
       </>} />
+    {headerExtra}
 
 
     <div className="leads-toolbar">
@@ -184,7 +196,7 @@ export function LeadsPage({ state }: { state: CrmState }) {
             : <LeadTable leads={filtered} meetingLabel={meetingLabel} checked={checked} onCheck={setChecked} onOpen={setSelectedId} onBulkStage={bulkStage} people={isStaff ? [] : people} onBulkAssign={bulkAssign} onDelete={isStaff ? undefined : () => void deleteLeads(checked)} onExport={() => exportCsv(filtered.filter((lead) => checked.includes(lead.id)))} />}
     </section>
 
-    {selected ? <LeadDrawer key={selected.id} lead={selected} meetingLabel={meetingLabel} lostReasons={data.lostReasons} people={isStaff ? [] : people} onClose={() => setSelectedId("")} onSave={save} onDelete={isStaff ? undefined : () => void deleteLeads([selected.id])} /> : null}
+    {selected ? <LeadDrawer key={selected.id} lead={selected} meetingLabel={meetingLabel} lostReasons={data.lostReasons} people={isStaff ? [] : people} onClose={() => setSelectedId("")} onSave={save} onDelete={isStaff ? undefined : () => void deleteLeads([selected.id])} extra={dealPanel?.(selected, () => void load(true))} /> : null}
     {dialog === "add" ? <AddLeadDialog campaigns={campaigns} onClose={() => setDialog("")} onCreated={(lead) => { setData((current) => current ? { ...current, leads: [lead, ...current.leads] } : current); setDialog(""); setSelectedId(lead.id); showToast("Lead added.") }} /> : null}
     {dialog === "team" ? <ClientTeamDialog onClose={() => setDialog("")} onChanged={() => void load(true)} /> : null}
     {dialog === "import" ? <ImportDialog onClose={() => setDialog("")} onImported={(message) => { setDialog(""); showToast(message); void load(true) }} /> : null}
@@ -261,7 +273,7 @@ function LeadTable({ leads, meetingLabel, checked, onCheck, onOpen, onBulkStage,
   </>
 }
 
-function LeadDrawer({ lead, meetingLabel, lostReasons, people, onClose, onSave, onDelete }: { lead: Lead; meetingLabel: string; lostReasons: string[]; people: LeadPerson[]; onClose: () => void; onSave: (lead: Lead, patch: Record<string, unknown>, extra?: Record<string, unknown>) => Promise<Lead | null>; onDelete?: () => void }) {
+function LeadDrawer({ lead, meetingLabel, lostReasons, people, onClose, onSave, onDelete, extra }: { lead: Lead; meetingLabel: string; lostReasons: string[]; people: LeadPerson[]; onClose: () => void; onSave: (lead: Lead, patch: Record<string, unknown>, extra?: Record<string, unknown>) => Promise<Lead | null>; onDelete?: () => void; extra?: ReactNode }) {
   const [pending, setPending] = useState<"" | "won" | "lost">("")
   const [reason, setReason] = useState(lead.lostReason || "")
   const [dealValue, setDealValue] = useState(lead.dealValue ? String(lead.dealValue) : "")
@@ -344,6 +356,7 @@ function LeadDrawer({ lead, meetingLabel, lostReasons, people, onClose, onSave, 
           <ol className="lead-timeline">{[...lead.activity].reverse().map((entry, index) => <li key={index} className={`is-${entry.type}`}><span>{entry.text}</span><small>{entry.by ? `${entry.by} · ` : ""}{new Date(entry.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></li>)}</ol>
         </section>
 
+        {extra}
         {onDelete ? <div className="lead-drawer-footer"><button className="finance-danger-button" type="button" onClick={onDelete}><Trash2 aria-hidden="true" /> Delete lead</button></div> : null}
       </div>
     </aside>

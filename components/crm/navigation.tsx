@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import {
+  Activity,
   Bell,
   BriefcaseBusiness,
   CalendarRange,
@@ -41,7 +42,7 @@ const sections = [
     title: "WORKSPACE",
     items: [
       { id: "overview", label: "Overview", icon: LayoutDashboard },
-      { id: "lead", label: "Pipeline", icon: GitBranch },
+      { id: "lead", label: "Sales pipeline", icon: GitBranch },
       { id: "client", label: "Clients", icon: BriefcaseBusiness },
       { id: "task", label: "Tasks", icon: ListTodo },
       { id: "requests", label: "Requests", icon: MessageSquarePlus },
@@ -62,7 +63,7 @@ const sections = [
   },
   {
     title: "ADMINISTRATION",
-    items: [{ id: "member", label: "People & Access", icon: UsersRound }, { id: "settings", label: "Settings", icon: Settings }],
+    items: [{ id: "operations", label: "Operations", icon: Activity }, { id: "member", label: "People & Access", icon: UsersRound }, { id: "settings", label: "Settings", icon: Settings }],
   },
 ]
 
@@ -102,7 +103,7 @@ function canSeeItem(id: string, role: CrmRole, staff = false, user?: Pick<CrmUse
     if (id === "documents") return can("documents")
     return false
   }
-  if (id === "requests" || id === "monthly-reports" || id === "documents") return role === "owner" || role === "admin"
+  if (id === "requests" || id === "monthly-reports" || id === "documents" || id === "operations") return role === "owner" || role === "admin"
   if (id === "content") return role === "owner" || role === "admin" || isTeamRole(role)
   if (id === "finance" || id === "member" || id === "lead" || id === "settings") return role === "owner" || role === "admin"
   if (id === "client") return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"

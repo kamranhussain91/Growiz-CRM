@@ -274,3 +274,84 @@ button.portal-kpi:hover { border-color: color-mix(in srgb, var(--primary) 40%, v
   .brand-kit-grid, .doc-parties { grid-template-columns: minmax(0, 1fr); }
   .request-type-picker { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- Agency sales pipeline ---------- */
+.agency-tabs { margin-bottom: 18px; }
+.agency-meta-card { max-width: none; }
+.deal-panel { display: grid; gap: 10px; margin: 4px 0 12px; border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border)); border-radius: 12px; background: color-mix(in srgb, var(--primary) 4%, var(--card)); padding: 12px 14px; }
+.deal-panel h3 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 13px; }
+.deal-panel h3 svg, .deal-actions svg, .deal-lost svg { width: 14px; height: 14px; }
+.deal-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.deal-steps li { display: grid; justify-items: center; gap: 4px; color: var(--muted-foreground); font-size: 10.5px; font-weight: 600; text-align: center; }
+.deal-steps li span { display: grid; width: 22px; height: 22px; place-items: center; border: 1px solid var(--border); border-radius: 999px; background: var(--card); font-size: 11px; }
+.deal-steps li span svg { width: 12px; height: 12px; }
+.deal-steps li.is-done { color: var(--primary); }
+.deal-steps li.is-done span { border-color: var(--primary); background: var(--primary); color: #fff; }
+.deal-steps li.is-next span { border-color: var(--primary); color: var(--primary); }
+.deal-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.deal-fields label { display: grid; gap: 3px; color: var(--muted-foreground); font-size: 11.5px; }
+.deal-fields input { min-height: 34px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); padding: 0 9px; color: var(--foreground); font: inherit; font-size: 13px; }
+.deal-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; }
+.deal-line b { color: var(--muted-foreground); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+.deal-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.deal-actions button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; font-size: 12.5px; }
+.deal-lost { display: inline-flex; align-items: center; gap: 4px; justify-self: start; border: 0; background: transparent; padding: 2px 0; color: #C42B3B; font: inherit; font-size: 12px; cursor: pointer; }
+
+/* ---------- Operations ---------- */
+.health-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.health-list > li + li { border-top: 1px solid var(--border); }
+.health-row { display: flex; width: 100%; align-items: center; gap: 12px; border: 0; background: transparent; padding: 10px 6px; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.health-score { display: flex; width: 58px; flex: 0 0 auto; align-items: baseline; justify-content: center; gap: 1px; border-radius: 10px; padding: 6px 0; }
+.health-score b { font-size: 18px; } .health-score small { font-size: 10px; opacity: .7; }
+.health-score.is-healthy, .health-grade.is-healthy { background: #E6F6EF; color: #12805C; }
+.health-score.is-watch, .health-grade.is-watch { background: #FFF4E0; color: #B25E09; }
+.health-score.is-at-risk, .health-grade.is-at-risk { background: #FDECEE; color: #C42B3B; }
+.health-grade { flex: 0 0 auto; border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600; }
+.health-trend { display: inline-flex; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 600; } .health-trend svg { width: 13px; height: 13px; }
+.health-trend.is-up { color: #12805C; } .health-trend.is-down { color: #C42B3B; }
+.health-detail { display: grid; gap: 7px; margin: 0 6px 12px 76px; }
+.health-detail > div { display: grid; grid-template-columns: 170px minmax(80px, 1fr) 54px; align-items: center; gap: 4px 10px; font-size: 12.5px; }
+.health-detail small { grid-column: 1 / -1; color: var(--muted-foreground); }
+.health-bar, .ops-meter { position: relative; display: block; height: 7px; overflow: hidden; border-radius: 999px; background: var(--muted); }
+.health-bar span, .ops-meter span { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--primary); }
+.ops-meter { display: inline-block; width: 70px; margin-right: 6px; vertical-align: middle; }
+.ops-meter span.is-over { background: #C42B3B; }
+.ops-table td small { display: block; color: var(--muted-foreground); font-size: 11px; }
+.ops-table td.is-bad { color: #C42B3B; font-weight: 600; } .ops-table td.is-good { color: #12805C; }
+.ops-status { border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 600; }
+.ops-status.is-overloaded { background: #FDECEE; color: #C42B3B; } .ops-status.is-has-capacity { background: #E6F6EF; color: #12805C; } .ops-status.is-balanced { background: #F1F0F5; color: #5E586F; }
+.ops-month { justify-content: flex-end; margin: 0 0 12px; }
+.workflow-row { display: flex; align-items: center; gap: 12px; padding: 11px 6px; }
+.workflow-row button { display: inline-flex; align-items: center; gap: 5px; } .workflow-row svg { width: 14px; height: 14px; }
+.workflow-steps { display: grid; gap: 10px; }
+.workflow-steps > .button-secondary { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+.workflow-step { display: grid; grid-template-columns: 70px minmax(0, 1fr) 190px 110px 32px; align-items: end; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+.workflow-step label { display: grid; gap: 3px; color: var(--muted-foreground); font-size: 11.5px; }
+.workflow-step .is-full { grid-column: 1 / -1; }
+.workflow-step input, .workflow-step select, .workflow-step textarea { min-height: 34px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); padding: 0 8px; color: var(--foreground); font: inherit; font-size: 13px; }
+.workflow-step textarea { padding: 7px 8px; resize: vertical; }
+.workflow-step .icon-button svg { width: 14px; height: 14px; }
+
+/* ---------- Deliverables ---------- */
+.deliverable-clients { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.deliverables.is-compact .deliverable-clients { grid-template-columns: minmax(0, 1fr); }
+.deliverable-card { display: grid; gap: 10px; border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; }
+.deliverable-card.is-behind { border-color: color-mix(in srgb, #D97706 45%, var(--border)); }
+.deliverable-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.deliverable-card header small { color: var(--muted-foreground); font-size: 12px; }
+.deliverable-card header .icon-button { margin-left: auto; } .deliverable-card header .icon-button svg { width: 13px; height: 13px; }
+.deliverable-progress { position: relative; height: 8px; border-radius: 999px; background: var(--muted); }
+.deliverable-progress > span { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--primary); }
+.deliverable-progress > i { position: absolute; top: -3px; width: 2px; height: 14px; background: #D97706; }
+.deliverable-card ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.deliverable-card li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border); padding: 7px 0; font-size: 13px; }
+.deliverable-card li > span:first-child { display: grid; flex: 1; min-width: 0; }
+.deliverable-card li small { color: var(--muted-foreground); font-size: 11px; }
+.deliverable-card li b { font-size: 13.5px; } .deliverable-card li b.is-done { color: #12805C; }
+.deliverable-left { min-width: 54px; color: var(--muted-foreground); font-size: 11.5px; text-align: right; }
+.deliverable-count { display: inline-flex; gap: 3px; } .deliverable-count .icon-button { width: 24px; height: 24px; } .deliverable-count svg { width: 12px; height: 12px; }
+.package-items { display: grid; gap: 8px; }
+.package-item { display: grid; grid-template-columns: 190px minmax(0, 1fr) 80px 32px; gap: 8px; }
+.package-item select, .package-item input { min-height: 36px; border: 1px solid var(--border); border-radius: 9px; background: var(--background); padding: 0 9px; color: var(--foreground); font: inherit; font-size: 13px; }
+.package-items .inline-action { display: inline-flex; align-items: center; gap: 4px; justify-self: start; } .package-items svg, .package-item svg { width: 13px; height: 13px; }
+@media (max-width: 760px) { .workflow-step, .package-item { grid-template-columns: 1fr 1fr; } .health-detail { margin-left: 6px; } .health-detail > div { grid-template-columns: 1fr 60px; } .deal-steps { grid-template-columns: repeat(5, 1fr); } }

@@ -56,14 +56,14 @@ icons.finance=icons.bank;
 
 const roleIcons = {owner:svgIcon('<path d="m12 3 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z"/>'),admin:icons.member,team:svgIcon('<circle cx="12" cy="8" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/>'),client:icons.client,finance:icons.bank};
 
-const names={overview:'Overview',requests:'Requests',content:'Content Calendar','monthly-reports':'Reports',documents:'Documents',finance:'Finance',member:'People & Access',settings:'Settings','creatives-assets':'Creatives & Assets',leads:'Leads','lead-quality':'Lead Quality',...Object.fromEntries(Object.entries(types).map(([k,v])=>[k,v[0]]))};
+const names={overview:'Overview',requests:'Requests',operations:'Operations',content:'Content Calendar','monthly-reports':'Reports',documents:'Documents',finance:'Finance',member:'People & Access',settings:'Settings','creatives-assets':'Creatives & Assets',leads:'Leads','lead-quality':'Lead Quality',...Object.fromEntries(Object.entries(types).map(([k,v])=>[k,v[0]]))};
 
 const rows=k=>state.records.filter(r=>r.kind===k),find=id=>state.records.find(r=>r.id===id),admin=()=>adminRoles.includes(state.user.role);
 
 const allowed=k=>(k!=='campaign'||canSeeCampaigns(state.user.role))&&allowedByRole(k);
 const clientRoleNow=()=>state.user.role!=='client'?'':state.user.clientStaff?'sales':(state.user.clientRole||'owner');
 const portalRoutes=['requests','content','monthly-reports','documents'];
-const allowedByRole=k=>{const r=clientRoleNow();if(portalRoutes.includes(k))return admin()||(k==='content'&&isTeamRole(state.user.role))||(k==='documents'?r==='owner':['owner','manager','viewer'].includes(r));if(r==='accountant')return ['overview','client','preferences'].includes(k);return allowedByRoleBase(k)};
+const allowedByRole=k=>{const r=clientRoleNow();if(portalRoutes.includes(k))return admin()||(k==='content'&&isTeamRole(state.user.role))||(k==='documents'?r==='owner':['owner','manager','viewer'].includes(r));if(k==='operations')return admin();if(r==='accountant')return ['overview','client','preferences'].includes(k);return allowedByRoleBase(k)};
 const allowedByRoleBase=k=>state.user.clientStaff?(k==='leads'||k==='preferences'):k==='overview'||k==='preferences'||(k==='leads'&&state.user.role==='client')||(k==='lead-quality'&&(admin()||['team','marketer'].includes(state.user.role)))||(k==='finance'||k==='member'||k==='lead'||k==='settings'?admin():k==='client'?admin()||isTeamRole(state.user.role)||state.user.role==='client':k==='creatives-assets'?admin()||isTeamRole(state.user.role)||state.user.role==='client':admin()||(isTeamRole(state.user.role)&&workTypes.includes(k))||(state.user.role==='client'&&workTypes.includes(k)));
 
 const writable=k=>admin()||(k==='campaign'?canManageCampaigns(state.user.role):isTeamRole(state.user.role)&&['creative','asset'].includes(k));
@@ -282,7 +282,7 @@ function legacyFinanceDashboard(){
 
 
 function drawLegacyShell(){
- const routes=['overview','lead','client','task','requests','campaign','creatives-assets','content','monthly-reports','documents','finance','member','preferences','settings','leads','lead-quality'];
+ const routes=['overview','lead','client','task','requests','campaign','creatives-assets','content','monthly-reports','documents','finance','operations','member','preferences','settings','leads','lead-quality'];
  const nav=$('nav');
  const focused=document.activeElement?.dataset.go;
  if(!nav.children.length){

@@ -9,19 +9,24 @@ import { crmAction, refreshCrm } from "./client-api"
 import { formatCrmDateTime } from "./productivity-data"
 import { showToast } from "./feedback"
 import styles from "./productivity.module.css"
-import { isTeamRole, roleLabel } from "./roles"
+import { isTeamRole, roleLabel, TEAM_ROLE_HINTS } from "./roles"
 
 type MemberDraft = {
   email: string
   display_name: string
-  role: "admin" | "team" | "marketer" | "designer" | "video_editor" | "client"
+  role: "admin" | "team" | "marketer" | "designer" | "video_editor" | "account_manager" | "content_manager" | "freelancer" | "client"
   client: string
+  accessUntil: string
+  hourlyCost: string
+  weeklyHours: string
   clients: string[]
   password: string
   active: boolean
 }
 
-const emptyDraft = (): MemberDraft => ({ email: "", display_name: "", role: "team", client: "", clients: [], password: "", active: true })
+const emptyDraft = (): MemberDraft => ({ email: "", display_name: "", role: "team", client: "", clients: [], password: "", active: true, accessUntil: "", hourlyCost: "", weeklyHours: "40" })
+const dayKey = (ms: number) => { const d = new Date(ms + 5 * 3600000); return d.toISOString().slice(0, 10) }
+const workFields = (member: CrmMember) => ({ accessUntil: Number(member.access_until || 0) ? dayKey(Number(member.access_until)) : "", hourlyCost: Number(member.hourly_cost || 0) ? String(member.hourly_cost) : "", weeklyHours: String(member.weekly_hours || 40) })
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "U"
 const memberName = (member: CrmMember) => member.display_name?.trim() || member.email.split("@")[0].replace(/[._+-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase())
 const isActive = (member: CrmMember) => member.active !== false && member.active !== 0
@@ -34,13 +39,13 @@ function generatedPassword() {
   return `${Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("")}7`
 }
 
-const CURRENT_ROLES = ["owner", "admin", "client", "team", "marketer", "designer", "video_editor"]
+const CURRENT_ROLES = ["owner", "admin", "client", "team", "marketer", "designer", "video_editor", "account_manager", "content_manager", "freelancer"]
 function retiredRole(role: string) {
   return !CURRENT_ROLES.includes(role)
 }
 
 function draftRole(role: string): MemberDraft["role"] {
-  return role === "admin" || role === "client" || role === "marketer" || role === "designer" || role === "video_editor" ? role : "team"
+  return ["admin", "client", "marketer", "designer", "video_editor", "account_manager", "content_manager", "freelancer"].includes(role) ? role as MemberDraft["role"] : "team"
 }
 
 function needsPassword(member: CrmMember) {
@@ -102,6 +107,7 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
       clients: assignments.filter((assignment) => assignment.member_email === member.email).map((assignment) => assignment.client_id),
       password: "",
       active: false,
+      ...workFields(member),
     })
     setInviteMode(true)
     setInviteUrl("")
@@ -120,6 +126,7 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
       clients: assignments.filter((assignment) => assignment.member_email === member.email).map((assignment) => assignment.client_id),
       password: "",
       active: isActive(member),
+      ...workFields(member),
     })
     setInviteMode(false)
     setInviteUrl("")
@@ -133,7 +140,7 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
     setError("")
     try {
       if (inviteMode) {
-        const result = await crmAction<{ ok?: boolean; inviteToken?: string }>({ action: "inviteMember", email: draft.email, display_name: draft.display_name, role: draft.role, client: draft.client, clients: draft.clients })
+        const result = await crmAction<{ ok?: boolean; inviteToken?: string }>({ action: "inviteMember", email: draft.email, display_name: draft.display_name, role: draft.role, client: draft.client, clients: draft.clients, ...(isTeamRole(draft.role) ? { accessUntil: draft.accessUntil, hourlyCost: draft.hourlyCost, weeklyHours: draft.weeklyHours } : {}) })
         if (!result.inviteToken) throw new Error("The invite link could not be created. Retry the request.")
         const url = `${window.location.origin}/invite?token=${encodeURIComponent(result.inviteToken)}`
         setInviteUrl(url)
@@ -142,7 +149,7 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
         showToast("Invite link created. It expires in 7 days.")
       } else {
         if (!editingEmail && !draft.password) throw new Error("Generate a password or enter one before granting access.")
-        await crmAction({ action: "member", email: draft.email, display_name: draft.display_name, role: draft.role, client: draft.client, clients: draft.clients, password: draft.password || undefined, active: draft.active })
+        await crmAction({ action: "member", email: draft.email, display_name: draft.display_name, role: draft.role, client: draft.client, clients: draft.clients, password: draft.password || undefined, active: draft.active, ...(isTeamRole(draft.role) ? { accessUntil: draft.accessUntil, hourlyCost: draft.hourlyCost, weeklyHours: draft.weeklyHours } : {}) })
         await refreshCrm()
         setDraft(null)
         showToast(editingEmail ? "Workspace member updated." : "Workspace access granted.")
@@ -195,7 +202,7 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
       <div className="workflow-panel-heading"><div><h2>Workspace members</h2><p>{state.members.length} accounts · last activity is recorded when a member uses the workspace.</p></div></div>
       <div className={styles.memberFilters}>
         <label className="filter-search"><Search aria-hidden="true" /><span className="sr-only">Search members</span><input aria-label="Search members" type="search" placeholder="Search name or email" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-        <label className="filter-select"><span className="sr-only">Filter by role</span><select aria-label="Filter by role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}><option value="all">All roles</option><option value="owner">Owner</option><option value="admin">Admin</option><option value="team">Team</option><option value="marketer">Marketer</option><option value="designer">Designer</option><option value="video_editor">Video editor</option><option value="client">Client</option></select></label>
+        <label className="filter-select"><span className="sr-only">Filter by role</span><select aria-label="Filter by role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)}><option value="all">All roles</option><option value="owner">Owner</option><option value="admin">Admin</option><option value="team">Team</option><option value="account_manager">Account manager</option><option value="marketer">Media buyer</option><option value="content_manager">Content manager</option><option value="freelancer">Freelancer</option><option value="designer">Designer</option><option value="video_editor">Video editor</option><option value="client">Client</option></select></label>
         <label className="filter-select"><span className="sr-only">Filter by status</span><select aria-label="Filter by status" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="active">Active</option><option value="pending">Invite pending</option><option value="disabled">Disabled</option></select></label>
       </div>
       {memberRows.length ? <div className={styles.memberTableWrap} tabIndex={0} role="region" aria-label="Workspace member records"><table className={styles.memberTable}>
@@ -222,9 +229,14 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
           {error ? <div className={styles.formError} role="alert"><span>{error}</span><button className="button-secondary" type="button" disabled={saving} onClick={() => void submitDraft()}>Retry</button></div> : null}
           <div className={styles.formGrid}><label className={styles.fieldLabel}>Email address<input type="email" required maxLength={254} autoComplete="email" value={draft.email} disabled={Boolean(editingEmail)} onChange={(event) => setDraft({ ...draft, email: event.target.value })} /></label><label className={styles.fieldLabel}>Display name<input type="text" maxLength={100} autoComplete="name" value={draft.display_name} onChange={(event) => setDraft({ ...draft, display_name: event.target.value })} placeholder="e.g. Maya Chen" /></label></div>
           {editingEmail && retiredRole(state.members.find((member) => member.email === editingEmail)?.role || "") ? <p className={styles.helperText}>This person has a retired role and currently sees nothing. Choose a current role and save to restore their access.</p> : null}
-          <label className={styles.fieldLabel}>Role<select value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as MemberDraft["role"], client: "", clients: [] })}><option value="team">Team member</option><option value="marketer">Marketer</option><option value="designer">Designer</option><option value="video_editor">Video editor</option><option value="client">Client</option>{canInviteAdmin ? <option value="admin">Admin</option> : null}</select></label>
+          <label className={styles.fieldLabel}>Role<select value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as MemberDraft["role"], client: "", clients: [] })}><option value="team">Team member</option><option value="account_manager">Account manager</option><option value="marketer">Media buyer</option><option value="content_manager">Content / social manager</option><option value="designer">Designer</option><option value="video_editor">Video editor</option><option value="freelancer">Freelancer</option><option value="client">Client</option>{canInviteAdmin ? <option value="admin">Admin</option> : null}</select></label>
           {draft.role === "client" ? <label className={styles.fieldLabel}>Client account<select required value={draft.client} onChange={(event) => setDraft({ ...draft, client: event.target.value })}><option value="">Choose a client</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label> : null}
-          {isTeamRole(draft.role) ? <fieldset className={styles.assignmentFieldset}><legend>{draft.role === "team" ? "Assigned clients" : "Dedicated clients"}</legend><p>{draft.role === "designer" || draft.role === "video_editor" ? `${roleLabel(draft.role)}s see tasks, creatives and files for these clients only. No campaigns, ad budgets, client contact details, invoices or payments.` : draft.role === "marketer" ? "Marketers see and manage campaigns, tasks and creatives for these clients only. No invoices or payments." : "Team members see tasks, campaigns and creatives for these clients only. No invoices or payments."}</p>{clients.length ? <div className={styles.assignmentList}>{clients.map((client) => <label key={client.id}><input type="checkbox" checked={draft.clients.includes(client.id)} disabled={saving} onChange={(event) => setDraft({ ...draft, clients: event.target.checked ? [...new Set([...draft.clients, client.id])] : draft.clients.filter((id) => id !== client.id) })} /><span>{client.name}</span></label>)}</div> : <p>No client accounts are available yet.</p>}</fieldset> : null}
+          {isTeamRole(draft.role) ? <fieldset className={styles.assignmentFieldset}><legend>{draft.role === "team" ? "Assigned clients" : "Dedicated clients"}</legend><p>{TEAM_ROLE_HINTS[draft.role] || "Tasks, campaigns and creatives for these clients only."}</p>{clients.length ? <div className={styles.assignmentList}>{clients.map((client) => <label key={client.id}><input type="checkbox" checked={draft.clients.includes(client.id)} disabled={saving} onChange={(event) => setDraft({ ...draft, clients: event.target.checked ? [...new Set([...draft.clients, client.id])] : draft.clients.filter((id) => id !== client.id) })} /><span>{client.name}</span></label>)}</div> : <p>No client accounts are available yet.</p>}</fieldset> : null}
+          {isTeamRole(draft.role) ? <div className={styles.formGrid}>
+            <label className={styles.fieldLabel}>Access ends {draft.role === "freelancer" ? "(required)" : "(optional)"}<input type="date" required={draft.role === "freelancer"} value={draft.accessUntil} onChange={(event) => setDraft({ ...draft, accessUntil: event.target.value })} /><small>After this date the account stops working automatically.</small></label>
+            <label className={styles.fieldLabel}>Cost per hour (PKR)<input inputMode="decimal" value={draft.hourlyCost} placeholder="e.g. 400" onChange={(event) => setDraft({ ...draft, hourlyCost: event.target.value.replace(/[^\d.]/g, "") })} /><small>Monthly salary ÷ working hours. Used for client profitability.</small></label>
+            <label className={styles.fieldLabel}>Available hours per week<input inputMode="decimal" value={draft.weeklyHours} onChange={(event) => setDraft({ ...draft, weeklyHours: event.target.value.replace(/[^\d.]/g, "") })} /><small>Used for the workload view.</small></label>
+          </div> : null}
           {!inviteMode ? <div className={styles.passwordField}><label className={styles.fieldLabel}>{editingEmail ? "Set a new password (optional)" : "Temporary password"}<input type="text" minLength={8} maxLength={256} pattern=".*[0-9].*" autoComplete="new-password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} placeholder="8+ characters with a number" /></label><div><button className="button-secondary" type="button" onClick={() => setDraft({ ...draft, password: generatedPassword() })}>Generate password</button><button className="button-secondary" type="button" disabled={!draft.password} onClick={() => void copyPassword()}>Copy</button></div><p className={styles.helperText}>Share temporary credentials privately. A reset is required after sharing.</p></div> : <p className={styles.helperText}>The member sets their own password using a one-time setup link. Email delivery opens in your mail app so you can review it before sending.</p>}
           {editingEmail ? <label className={styles.activeToggle}><input type="checkbox" checked={draft.active} disabled={draft.email === state.user.email} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} /><span>Allow this member to sign in</span></label> : null}
           <footer className={styles.modalActions}><button className="button-secondary" type="button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button><button className="button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : inviteMode ? "Create invite link" : editingEmail ? "Save member" : "Grant access"}</button></footer>
