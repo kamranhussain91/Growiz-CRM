@@ -2865,13 +2865,16 @@ html:has(.login-page) { background: #F7F6FB; }
 .terms-gate-card .button-primary { width: 100%; justify-content: center; }
 
 
-/* Login: one centred card at full size; logo, card, Google and Privacy · Terms all fit on one screen */
-.login-shell { gap: clamp(14px, 2.4dvh, 22px); padding-block: clamp(14px, 3dvh, 32px); }
-.login-shell .login-brand { inline-size: clamp(170px, 24dvh, 208px); }
-.login-shell > .login-card { inline-size: min(500px, 100%); gap: clamp(16px, 2.4dvh, 22px); padding: clamp(26px, 4dvh, 38px) 44px clamp(26px, 4dvh, 40px); }
-.login-subtitle { margin: -12px 0 0; color: #6B6680; font-size: 15px; text-align: center; }
-.login-form { gap: clamp(14px, 2.2dvh, 20px); }
+/* Login: one centred card, professional proportions, everything on one screen */
+.login-shell { gap: 18px; padding-block: 24px; justify-content: center; }
+.login-shell > .login-card { inline-size: min(440px, 100%); gap: 22px; padding: 36px 40px 34px; }
+.login-card h1 { font-size: 26px; }
+.login-subtitle { margin: -14px 0 0; color: #6B6680; font-size: 14px; text-align: center; }
+.login-form { gap: 16px; }
+.login-field { gap: 6px; }
+.login-field input { height: 46px; font-size: 15px; }
+.login-form .login-submit { height: 48px; margin-top: 4px; font-size: 15px; }
 .login-google-block:not([hidden]) { display: grid; gap: 14px; }
 .login-divider { margin: 0; }
-.login-shell .login-footer + .login-legal { margin-top: calc(-1 * clamp(8px, 1.6dvh, 14px)); }
-@media (max-width: 480px) { .login-shell > .login-card { padding: 28px 22px 30px; } }
+.login-shell .login-footer + .login-legal { margin-top: -10px; }
+@media (max-width: 480px) { .login-shell { justify-content: center; padding-block: 24px; } .login-shell > .login-card { padding: 28px 22px 26px; } }

@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
-import Image from "next/image"
 import { CircleAlert, Eye, EyeOff } from "lucide-react"
 import { GrowizLoading } from "@/components/crm/loading"
 import { Button } from "@/components/ui/button"
@@ -111,7 +110,6 @@ export default function LoginPage({ googleClientId = "" }: { googleClientId?: st
   return (
     <main className="login-page">
       <div className="login-shell">
-        <Image className="login-brand" src="/growiz-logo-dark.png" alt="Growiz Media" width={208} height={50} sizes="208px" loading="eager" priority />
         <section className="login-card" aria-labelledby="login-title">
           <h1 id="login-title">Sign in</h1>
           <p className="login-subtitle">Welcome back. Sign in to your workspace.</p>
