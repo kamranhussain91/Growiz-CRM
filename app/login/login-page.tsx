@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Image from "next/image"
-import { CircleAlert, Eye, EyeOff } from "lucide-react"
+import { BarChart3, CircleAlert, Eye, EyeOff, Inbox, ShieldCheck } from "lucide-react"
 import { GrowizLoading } from "@/components/crm/loading"
 import { Button } from "@/components/ui/button"
 
@@ -35,7 +35,7 @@ export default function LoginPage({ googleClientId = "" }: { googleClientId?: st
       google.accounts.id.initialize({ client_id: googleClientId, callback: (reply: { credential?: string }) => void googleSignIn(reply.credential || ""), ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true })
       googleButton.current.replaceChildren()
       setGoogleReady(true)
-      google.accounts.id.renderButton(googleButton.current, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "rectangular", logo_alignment: "center", width: Math.min(googleButton.current.offsetWidth || 360, 400) })
+      google.accounts.id.renderButton(googleButton.current, { type: "standard", theme: "outline", size: "large", text: "continue_with", shape: "rectangular", logo_alignment: "center", width: Math.min((document.querySelector(".login-form") as HTMLElement | null)?.offsetWidth || googleButton.current.offsetWidth || 360, 400) })
     }
     if ((window as unknown as { google?: GoogleId }).google) { render(); return }
     const script = document.createElement("script")
@@ -110,10 +110,25 @@ export default function LoginPage({ googleClientId = "" }: { googleClientId?: st
 
   return (
     <main className="login-page">
+      <div className="login-split">
+      <aside className="login-hero" aria-hidden="true">
+        <Image className="login-hero-logo" src="/growiz-logo.png" alt="" width={180} height={44} sizes="180px" priority />
+        <div className="login-hero-copy">
+          <p className="login-hero-eyebrow">Client &amp; Team Workspace</p>
+          <h2>Your marketing, leads and growth in one place.</h2>
+          <ul>
+            <li><Inbox size={18} /> Every lead, followed up and tracked</li>
+            <li><BarChart3 size={18} /> Live campaign results and reports</li>
+            <li><ShieldCheck size={18} /> Approvals, meetings and invoices, secured</li>
+          </ul>
+        </div>
+        <p className="login-hero-foot">© 2026 Growiz Media</p>
+      </aside>
       <div className="login-shell">
         <Image className="login-brand" src="/growiz-logo-dark.png" alt="Growiz Media" width={208} height={50} sizes="208px" loading="eager" priority />
         <section className="login-card" aria-labelledby="login-title">
           <h1 id="login-title">Sign in</h1>
+          <p className="login-subtitle">Welcome back. Sign in to your workspace.</p>
           <form className="login-form" method="post" action={loginUrl} onSubmit={handleSubmit}>
             <div className="login-field">
               <label htmlFor="email">Work email</label>
@@ -146,6 +161,7 @@ export default function LoginPage({ googleClientId = "" }: { googleClientId?: st
         </section>
         <p className="login-footer"><a href="/reset">Forgot password?</a> · Need access? <strong>Contact your administrator.</strong></p>
         <p className="login-legal"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+      </div>
       </div>
     </main>
   )
