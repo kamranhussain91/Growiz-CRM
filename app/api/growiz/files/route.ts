@@ -33,7 +33,7 @@ export async function POST(request: Request) {
           throw new UploadAccessError(error instanceof Error ? error.message : "Choose a valid file upload.", 400)
         }
         if (pathname !== uploadPath(descriptor)) throw new UploadAccessError("The upload path is not authorized.")
-        const record = await recordForUser(context.db, context.user, descriptor.recordId, descriptor.kind)
+        const record = await recordForUser(context.db, context.user, descriptor.recordId, descriptor.kind, { write: true })
         if (!record) throw new UploadAccessError("Record unavailable.")
         if (descriptor.visibility === "internal" && context.user.role === "client" && !(descriptor.kind === "invoice" && record.client === context.user.client)) throw new UploadAccessError("Internal attachments are not available to clients.")
         if (["invoice", "payment", "expense"].includes(descriptor.kind) && !["owner", "admin"].includes(context.user.role) && !(descriptor.kind === "invoice" && context.user.role === "client" && record.client === context.user.client)) {

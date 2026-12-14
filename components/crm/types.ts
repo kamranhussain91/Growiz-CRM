@@ -10,6 +10,8 @@ export type CrmUser = {
   theme?: ThemeChoice | null
   /** A client's sales staff: only works their assigned leads. */
   clientStaff?: boolean
+  /** For client logins: the business owner, or the role the owner gave this person. */
+  clientRole?: "owner" | "manager" | "sales" | "accountant" | "viewer"
   /** Client has accepted the current portal terms and privacy policy. */
   termsAccepted?: boolean
 }
@@ -89,6 +91,7 @@ export type CrmState = {
   passwordMode?: string
   accessRequests?: Array<{ id: string; created_at: number; actor: string; actor_name: string; role: string; record_name: string }>
   leadInbox?: { unseen: number; latestAt: number }
+  portalNotices?: Array<{ id: string; label: string; detail: string; createdAt: number; route: string }>
   scheduler?: { lastCallAt: number }
   meta?: { connected: boolean; sync?: CrmMetaSync }
 }

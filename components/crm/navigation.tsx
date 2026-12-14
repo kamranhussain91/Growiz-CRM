@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react"
 import {
   Bell,
   BriefcaseBusiness,
+  CalendarRange,
+  FileChartColumn,
+  FileSignature,
+  MessageSquarePlus,
   ChevronDown,
   CircleDollarSign,
   Command,
@@ -30,7 +34,7 @@ import type { NotificationItem } from "./productivity-data"
 import { NotificationPanel } from "./notifications"
 import { showToast } from "./feedback"
 import styles from "./productivity.module.css"
-import { canManageCampaigns, canSeeCampaigns, isTeamRole, ROLE_LABELS } from "./roles"
+import { canManageCampaigns, canSeeCampaigns, CLIENT_ROLE_LABELS, clientCan, clientRoleOf, isTeamRole, ROLE_LABELS } from "./roles"
 
 const sections = [
   {
@@ -40,6 +44,7 @@ const sections = [
       { id: "lead", label: "Pipeline", icon: GitBranch },
       { id: "client", label: "Clients", icon: BriefcaseBusiness },
       { id: "task", label: "Tasks", icon: ListTodo },
+      { id: "requests", label: "Requests", icon: MessageSquarePlus },
     ],
   },
   {
@@ -48,7 +53,10 @@ const sections = [
       { id: "campaign", label: "Campaigns", icon: Megaphone },
       { id: "leads", label: "Leads", icon: Inbox },
       { id: "lead-quality", label: "Lead Quality", icon: Gauge },
+      { id: "content", label: "Content Calendar", icon: CalendarRange },
       { id: "creatives-assets", label: "Creatives & Assets", icon: FolderOpen },
+      { id: "monthly-reports", label: "Reports", icon: FileChartColumn },
+      { id: "documents", label: "Documents", icon: FileSignature },
       { id: "finance", label: "Finance", icon: CircleDollarSign },
     ],
   },
@@ -73,9 +81,29 @@ export function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "U"
 }
 
-function canSeeItem(id: string, role: CrmRole, staff = false) {
+export function canSeeRoute(id: string, user: Pick<CrmUser, "role" | "clientRole" | "clientStaff">) {
+  return canSeeItem(id, user.role, Boolean(user.clientStaff), user)
+}
+
+function canSeeItem(id: string, role: CrmRole, staff = false, user?: Pick<CrmUser, "role" | "clientRole" | "clientStaff">) {
   if (staff) return id === "leads"
   if (id === "overview") return true
+  // Client team members: each role sees only its part of the portal.
+  if (role === "client" && user) {
+    const can = (area: Parameters<typeof clientCan>[1]) => clientCan(user, area)
+    if (id === "client") return can("work") || can("billing")
+    if (id === "task") return can("work")
+    if (id === "requests") return can("request") || clientRoleOf(user) === "viewer"
+    if (id === "campaign" || id === "creatives-assets") return can("work")
+    if (id === "leads") return can("leads")
+    if (id === "content") return can("content")
+    if (id === "monthly-reports") return can("reports")
+    // Documents holds agreements (owner only) and the brand kit (owner, manager, viewer).
+    if (id === "documents") return can("work")
+    return false
+  }
+  if (id === "requests" || id === "monthly-reports" || id === "documents") return role === "owner" || role === "admin"
+  if (id === "content") return role === "owner" || role === "admin" || isTeamRole(role)
   if (id === "finance" || id === "member" || id === "lead" || id === "settings") return role === "owner" || role === "admin"
   if (id === "client") return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"
   if (id === "campaign") return canSeeCampaigns(role)
@@ -120,8 +148,9 @@ export function Sidebar({ user, activeRoute, collapsed, mobileOpen, overdueTasks
     }
   }, [mobileOpen])
   const name = displayName(user)
-  const role = roleLabel(user.role)
-  const visibleSections = sections.map((section) => ({ ...section, items: section.items.filter((item) => canSeeItem(item.id, user.role, Boolean(user.clientStaff))) })).filter((section) => section.items.length > 0)
+  const clientRole = clientRoleOf(user)
+  const role = clientRole ? CLIENT_ROLE_LABELS[clientRole] : roleLabel(user.role)
+  const visibleSections = sections.map((section) => ({ ...section, items: section.items.filter((item) => canSeeItem(item.id, user.role, Boolean(user.clientStaff), user)) })).filter((section) => section.items.length > 0)
 
   return (
     <>
@@ -214,7 +243,8 @@ export function TopBar({ user, activeLabel, records, notifications, onMarkNotifi
   const [noticeError, setNoticeError] = useState("")
   const searchRef = useRef<HTMLInputElement>(null)
   const name = displayName(user)
-  const role = roleLabel(user.role)
+  const clientRole = clientRoleOf(user)
+  const role = clientRole ? CLIENT_ROLE_LABELS[clientRole] : roleLabel(user.role)
   const unreadCount = notifications.filter((item) => !item.read).length
   const matches = search.trim()
     ? records.filter((record) => `${record.name} ${record.clientName || ""} ${record.kind}`.toLowerCase().includes(search.trim().toLowerCase())).slice(0, 6)

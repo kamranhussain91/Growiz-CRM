@@ -1,5 +1,7 @@
 "use client"
 
+import { monthYearLabel } from "./display-locale"
+
 import { useMemo, useState } from "react"
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3 } from "lucide-react"
 import type { CrmState } from "./types"
@@ -32,9 +34,9 @@ export function MeetingCalendar({ state, onOpenClientMeetings, onNavigate }: {
   const monthMeetings = meetings.filter((meeting) => meeting.starts_at.startsWith(monthKey)).sort((a, b) => a.starts_at.localeCompare(b.starts_at))
 
   return <section className={`overview-panel ${styles.calendarPanel}`} aria-labelledby="meeting-calendar-title">
-    <div className="workflow-panel-heading"><div><h2 id="meeting-calendar-title">Meeting calendar</h2><p>Scheduled conversations across your visible client accounts.</p></div><div className={styles.calendarControls}><button className="icon-button" type="button" aria-label="Previous month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() - 1, 1))}><ChevronLeft aria-hidden="true" /></button><strong>{new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(month)}</strong><button className="icon-button" type="button" aria-label="Next month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() + 1, 1))}><ChevronRight aria-hidden="true" /></button></div></div>
+    <div className="workflow-panel-heading"><div><h2 id="meeting-calendar-title">Meeting calendar</h2><p>Scheduled conversations across your visible client accounts.</p></div><div className={styles.calendarControls}><button className="icon-button" type="button" aria-label="Previous month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() - 1, 1))}><ChevronLeft aria-hidden="true" /></button><strong>{monthYearLabel(month)}</strong><button className="icon-button" type="button" aria-label="Next month" onClick={() => setMonth((value) => new Date(value.getFullYear(), value.getMonth() + 1, 1))}><ChevronRight aria-hidden="true" /></button></div></div>
     {meetings.length ? <div className={styles.calendarLayout}>
-      <div className={styles.calendarGrid} role="grid" aria-label={new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(month)}>
+      <div className={styles.calendarGrid} role="grid" aria-label={monthYearLabel(month)}>
         {weekdayLabels.map((day) => <span className={styles.calendarWeekday} key={day} role="columnheader">{day}</span>)}
         {days.map((date) => {
           const key = dateKey(date)

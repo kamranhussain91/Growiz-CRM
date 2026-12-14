@@ -10,6 +10,7 @@ import { showToast } from "./feedback"
 import { assigneeLabel, isAdminRole, isTeamRole } from "./roles"
 import { CoAssigneePicker } from "./task-people-picker"
 import styles from "./productivity.module.css"
+import "./portal.css"
 
 const PRIORITIES = ["Low", "Medium", "High", "Urgent"]
 const TASK_TYPES = ["Creative", "Campaign", "Reporting", "Strategy", "Client approval", "Other"]
@@ -17,6 +18,13 @@ const ACCEPTED_FILES = "image/jpeg,image/png,image/webp,image/gif,application/pd
 const ALLOWED_TYPES = new Set(ACCEPTED_FILES.split(","))
 const MAX_FILE_BYTES = 50 * 1024 * 1024
 const MAX_FILES = 10
+export const REQUEST_TYPES = [
+  { value: "New creative", hint: "Posts, ads, videos or designs" },
+  { value: "Ad change or pause", hint: "Edit, pause or restart ads" },
+  { value: "Budget change", hint: "Increase or lower ad spend" },
+  { value: "Question or report", hint: "Ask us anything about results" },
+  { value: "Website or other", hint: "Website, landing page or other" },
+]
 
 type QueuedFile = { key: string; file: File; progress: number; error?: string; done?: boolean }
 
@@ -29,9 +37,10 @@ function fileSize(bytes: number) {
  * Admins choose the client, assignee, priority. Files are always shared with everyone on the task, admins and the task's client.
  * Clients create a request for their own business; it starts unassigned and the files are client-visible.
  */
-export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreated }: {
+export function TaskCreateDialog({ state, initialClientId = "", initialRequestType = "", onClose, onCreated }: {
   state: CrmState
   initialClientId?: string
+  initialRequestType?: string
   onClose: () => void
   onCreated?: (taskId: string) => void
 }) {
@@ -49,6 +58,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
   const [dueDate, setDueDate] = useState("")
   const [notes, setNotes] = useState("")
   const [internalOnly, setInternalOnly] = useState(false)
+  const [requestType, setRequestType] = useState(initialRequestType || "")
   const [files, setFiles] = useState<QueuedFile[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
@@ -112,8 +122,9 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
       if (!taskId) {
         if (!name.trim()) throw new Error("Enter a task title.")
         if (!clientId) throw new Error("Choose a client.")
+        if (isClient && !requestType) throw new Error("Choose what kind of request this is.")
         const result = isClient
-          ? await crmAction<{ id: string }>({ action: "createClientTask", name: name.trim(), notes: notes.trim(), dueDate })
+          ? await crmAction<{ id: string }>({ action: "createClientTask", name: name.trim(), notes: notes.trim(), dueDate, requestType })
           : await crmAction<{ id: string }>({ kind: "task", name: name.trim(), client: clientId, assignee: isTeam ? state.user.email : assignee, ...(isAdmin && assignee && coAssignees.length ? { coAssignees } : {}), data: { status: "Pending", priority: isTeam ? "" : priority, type, dueDate, date: dueDate, notes: notes.trim(), ...(internalOnly ? { visibility: "internal" } : {}) } })
         if (!result.id) throw new Error("The task could not be created.")
         taskId = result.id
@@ -125,7 +136,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
         setError(`The task was created, but ${failed} file${failed === 1 ? "" : "s"} could not be uploaded. Retry the upload or close and add them from the task.`)
         return
       }
-      showToast(isClient ? "Task request sent to the Growiz team." : "Task created.")
+      showToast(isClient ? "Request sent to the Growiz team." : "Task created.")
       onCreated?.(taskId)
       onClose()
     } catch (cause) {
@@ -139,12 +150,13 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
   return <div className={styles.modalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}>
     <section className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="task-create-title">
       <header className={styles.modalHeader}>
-        <div><p className="page-eyebrow">{isClient ? "REQUEST WORK" : "NEW TASK"}</p><h2 id="task-create-title">{isClient ? "Request a task" : "Create a task"}</h2></div>
+        <div><p className="page-eyebrow">{isClient ? "NEW REQUEST" : "NEW TASK"}</p><h2 id="task-create-title">{isClient ? "What do you need?" : "Create a task"}</h2></div>
         <button className="icon-button" type="button" aria-label="Close" disabled={saving} onClick={onClose}><X aria-hidden="true" /></button>
       </header>
       <form className={styles.modalBody} onSubmit={(event) => void submit(event)}>
         {error ? <div className={styles.formError} role="alert"><span>{error}</span></div> : null}
-        <label className={styles.fieldLabel}>Task title<input required maxLength={180} value={name} disabled={Boolean(createdId)} onChange={(event) => setName(event.target.value)} placeholder={isClient ? "e.g. Eid offer post for Instagram" : "e.g. 3 static ads for Eid offer"} autoFocus /></label>
+        {isClient ? <div className="request-type-picker" role="radiogroup" aria-label="Request type">{REQUEST_TYPES.map((item) => <button key={item.value} type="button" role="radio" aria-checked={requestType === item.value} className={requestType === item.value ? "is-selected" : ""} disabled={Boolean(createdId)} onClick={() => setRequestType(item.value)}><strong>{item.value}</strong><small>{item.hint}</small></button>)}</div> : null}
+        <label className={styles.fieldLabel}>{isClient ? "Request title" : "Task title"}<input required maxLength={180} value={name} disabled={Boolean(createdId)} onChange={(event) => setName(event.target.value)} placeholder={isClient ? "e.g. Eid offer post for Instagram" : "e.g. 3 static ads for Eid offer"} autoFocus={!isClient} /></label>
         {isTeam ? <label className={styles.fieldLabel}>Client<select required value={clientId} disabled={Boolean(createdId)} onChange={(event) => setClientId(event.target.value)}><option value="">Choose a client</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select><small>The task is assigned to you. An admin sets its priority.</small></label> : null}
         {isAdmin ? <div className={styles.formGrid}>
           <label className={styles.fieldLabel}>Client<select required value={clientId} disabled={Boolean(createdId)} onChange={(event) => setClientId(event.target.value)}><option value="">Choose a client</option>{clients.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}</select></label>
@@ -167,7 +179,7 @@ export function TaskCreateDialog({ state, initialClientId = "", onClose, onCreat
             {!item.done && !saving ? <button type="button" className="icon-button" aria-label={`Remove ${item.file.name}`} onClick={() => setFiles((current) => current.filter((entry) => entry.key !== item.key))}><X aria-hidden="true" /></button> : null}
           </li>)}</ul> : null}
         </fieldset>
-        {isClient ? <p className={styles.helperText}>Your request goes to the Growiz team. They will assign it and keep you updated in the task conversation.</p> : null}
+        {isClient ? <p className={styles.helperText}>Your request goes to the Growiz team. We reply within 24 working hours (Monday to Friday) and keep you updated in the request conversation.</p> : null}
 
         <footer className={styles.modalActions}>
           <button className="button-secondary" type="button" disabled={saving} onClick={onClose}>{createdId ? "Close" : "Cancel"}</button>

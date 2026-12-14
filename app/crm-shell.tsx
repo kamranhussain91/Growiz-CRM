@@ -6,14 +6,14 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AlertTriangle } from "lucide-react"
 import { GrowizLoading } from "@/components/crm/loading"
 import { buildAttentionNotices } from "@/components/crm/attention-notices"
-import { displayName, roleLabel, Sidebar, TopBar } from "@/components/crm/navigation"
+import { canSeeRoute, displayName, roleLabel, Sidebar, TopBar } from "@/components/crm/navigation"
 import type { CrmRecord, CrmState, ThemeChoice } from "@/components/crm/types"
 import { uploadGrowizFile } from "@/components/crm/file-upload"
 import { showToast, ToastViewport } from "@/components/crm/feedback"
 import { buildNotifications, localDateKey } from "@/components/crm/productivity-data"
 import type { NotificationItem } from "@/components/crm/productivity-data"
 import { crmAction, prefetchFinanceLedger } from "@/components/crm/client-api"
-import { canManageCampaigns, canSeeCampaigns, isTeamRole } from "@/components/crm/roles"
+import { canManageCampaigns, canSeeCampaigns, clientRoleOf, isTeamRole } from "@/components/crm/roles"
 import { confirmAction } from "@/components/crm/confirm-dialog"
 import { useMetaAutoSync } from "@/components/crm/meta-auto-sync"
 import { TermsGate } from "@/components/crm/terms-gate"
@@ -39,6 +39,10 @@ const PeoplePage = lazyTab("member", () => import("@/components/crm/people-page"
 const SettingsPage = lazyTab("settings", () => import("@/components/crm/settings-page").then((mod) => ({ default: mod.SettingsPage })))
 const LeadsPage = lazyTab("leads", () => import("@/components/crm/leads-page").then((mod) => ({ default: mod.LeadsPage })))
 const LeadQualityPage = lazyTab("lead-quality", () => import("@/components/crm/lead-quality-page").then((mod) => ({ default: mod.LeadQualityPage })))
+const RequestsPage = lazyTab("requests", () => import("@/components/crm/requests-page").then((mod) => ({ default: mod.RequestsPage })))
+const ContentCalendarPage = lazyTab("content", () => import("@/components/crm/content-calendar-page").then((mod) => ({ default: mod.ContentCalendarPage })))
+const ReportsPage = lazyTab("monthly-reports", () => import("@/components/crm/reports-page").then((mod) => ({ default: mod.ReportsPage })))
+const DocumentsPage = lazyTab("documents", () => import("@/components/crm/documents-page").then((mod) => ({ default: mod.DocumentsPage })))
 const NotificationPreferencesPage = lazyTab("preferences", () => import("@/components/crm/notifications").then((mod) => ({ default: mod.NotificationPreferencesPage })))
 const ClientInvoicePortal = lazy(() => import("@/components/crm/clients-page").then((mod) => ({ default: mod.ClientInvoicePortal })))
 const EntityDrawer = lazy(() => import("@/components/crm/design-system").then((mod) => ({ default: mod.EntityDrawer })))
@@ -74,6 +78,10 @@ const routeLabels: Record<string, string> = {
   lead: "Pipeline",
   client: "Clients",
   task: "Tasks",
+  requests: "Requests",
+  content: "Content Calendar",
+  "monthly-reports": "Reports",
+  documents: "Documents",
   campaign: "Campaigns",
   "creatives-assets": "Creatives & Assets",
   finance: "Finance",
@@ -159,15 +167,17 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
       const id = notice.reportId ? `payment-reported:${notice.record.id}:${notice.reportId}` : `attention:${notice.record.id}:${notice.label}`
       return { id, record: notice.record, label: notice.label, detail: notice.detail, createdAt: Date.now(), read: readIds.has(id), reportId: notice.reportId }
     })
+    // Portal notices (reports, posts to approve, documents to sign) open their page.
+    const portalItems: NotificationItem[] = (crm.portalNotices || []).map((notice) => ({ id: notice.id, record: { id: `__route__:${notice.route}`, kind: notice.route, name: notice.label, data: {}, version: 0 } as unknown as CrmRecord, label: notice.label, detail: notice.detail, createdAt: notice.createdAt, read: readIds.has(notice.id) }))
     const leadNotice: NotificationItem[] = crm.leadInbox?.unseen ? [{ id: `leads:${crm.leadInbox.latestAt}`, record: { id: "__leads__", kind: "leads", name: "Leads", data: {}, version: 0 } as unknown as CrmRecord, label: "New leads", detail: `${crm.leadInbox.unseen} new lead${crm.leadInbox.unseen === 1 ? "" : "s"} waiting in Leads`, createdAt: crm.leadInbox.latestAt, read: readIds.has(`leads:${crm.leadInbox.latestAt}`) }] : []
-    return [...leadNotice, ...generated, ...extras].sort((left, right) => right.createdAt - left.createdAt).slice(0, 100)
+    return [...leadNotice, ...portalItems, ...generated, ...extras].sort((left, right) => right.createdAt - left.createdAt).slice(0, 100)
   }, [crm, notices])
   const overdueTasks = useMemo(() => crm?.records.filter(isOverdueTask).length || 0, [crm])
   const overdueInvoices = useMemo(() => crm?.records.filter(isOverdueInvoice).length || 0, [crm])
   const canEditSelected = Boolean(selectedRecord && crm && (
     crm.user.role === "owner" || crm.user.role === "admin" ||
     (isTeamRole(crm.user.role) && ["task", "campaign", "creative", "asset"].includes(selectedRecord.kind)) ||
-    (crm.user.role === "client" && selectedRecord.kind === "task")
+    (crm.user.role === "client" && selectedRecord.kind === "task" && clientRoleOf(crm.user) !== "viewer")
   ))
 
   // Client portal: dates and times follow the client's own time zone and date order.
@@ -183,6 +193,12 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   useEffect(() => {
     if (isClientStaff && route !== "leads" && route !== "preferences") navigate("leads")
   }, [isClientStaff, route, navigate])
+  // Other client team roles go back to the overview from any page their role does not cover.
+  const portalUser = crm?.user
+  useEffect(() => {
+    if (!portalUser || portalUser.role !== "client" || portalUser.clientStaff) return
+    if (!["overview", "preferences"].includes(route) && !canSeeRoute(route, portalUser)) navigate("overview")
+  }, [portalUser, route, navigate])
 
   useEffect(() => {
     document.body.classList.remove("sidebar-collapsed", "open", "locked")
@@ -219,7 +235,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
     const script = document.createElement("script")
     script.type = "module"
-    script.src = "/ui.mjs?v=crm-workspace-v13"
+    script.src = "/ui.mjs?v=crm-workspace-v15"
     script.onerror = () => setError("The CRM interface could not be loaded. Refresh the page to try again.")
     document.body.appendChild(script)
 
@@ -300,6 +316,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
 
   function openRecord(record: CrmRecord) {
     if (record.id === "__leads__") { navigate("leads"); return }
+    if (record.id.startsWith("__route__:")) { navigate(record.id.slice("__route__:".length)); return }
     setSelectedRecord(record)
     if (record.kind === "invoice" && crm?.user.role === "client") {
       void crmAction({ action: "invoiceEvent", id: record.id, version: record.version, event: "viewed" }).then(() => window.GROWIZ_REFRESH?.()).catch(() => {})
@@ -341,6 +358,10 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   const showFinance = Boolean(crm && route === "finance" && ["owner", "admin"].includes(crm.user.role) && !locked)
   const showLeads = Boolean(crm && route === "leads" && crm.user.role === "client" && !locked)
   const showLeadQuality = Boolean(crm && route === "lead-quality" && canManageCampaigns(crm.user.role) && !locked)
+  const showRequests = Boolean(crm && route === "requests" && canSeeRoute("requests", crm.user) && !locked)
+  const showContent = Boolean(crm && route === "content" && canSeeRoute("content", crm.user) && !locked)
+  const showReports = Boolean(crm && route === "monthly-reports" && canSeeRoute("monthly-reports", crm.user) && !locked)
+  const showDocuments = Boolean(crm && route === "documents" && canSeeRoute("documents", crm.user) && !locked)
 
   return (
     <div className={`crm-shell${!user && !locked ? " is-booting" : ""}`}>
@@ -370,7 +391,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
         <main className="main-content" id="main-content" aria-busy={!crm && !error && !locked}>
           {error && !crm && !locked ? <section className="load-error" role="alert"><AlertTriangle aria-hidden="true" /><h1>Workspace unavailable</h1><p>{error}</p><div className="page-header-actions"><button className="button-secondary" type="button" onClick={() => { setError(""); void window.GROWIZ_REFRESH?.() }}>Retry</button><a href="/login">Return to sign in</a></div></section> : null}
           {!crm && !error && !locked ? <GrowizLoading kind="workspace" /> : null}
-          <div id="app" className="app-view" aria-live="polite" aria-busy={!crm && !locked} hidden={!locked && (!crm || showOverview || showCampaigns || showAssets || showPipeline || showClients || showTasks || showPeople || showPreferences || showFinance || showSettings || showLeads || showLeadQuality)} />
+          <div id="app" className="app-view" aria-live="polite" aria-busy={!crm && !locked} hidden={!locked && (!crm || showOverview || showCampaigns || showAssets || showPipeline || showClients || showTasks || showPeople || showPreferences || showFinance || showSettings || showLeads || showLeadQuality || showRequests || showContent || showReports || showDocuments)} />
           <Suspense fallback={<GrowizLoading />}>
           {showOverview && crm ? <Overview state={crm} onNavigate={navigate} onOpenRecord={openRecord} onOpenClientMeetings={openClientMeetings} onRequestTask={crm.user.role === "client" ? () => createRecord("task", crm.user.client || "") : undefined} /> : null}
           {showCampaigns && crm ? <CampaignsPage state={crm} onCreate={(kind) => createRecord(kind)} onEdit={editRecord} /> : null}
@@ -384,6 +405,10 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
           {showPreferences && crm ? <NotificationPreferencesPage state={crm} /> : null}
           {showLeads && crm ? <LeadsPage state={crm} /> : null}
           {showLeadQuality && crm ? <LeadQualityPage state={crm} /> : null}
+          {showRequests && crm ? <RequestsPage state={crm} onOpenRecord={openRecord} onNewRequest={crm.user.role === "client" ? () => createRecord("task", crm.user.client || "") : undefined} /> : null}
+          {showContent && crm ? <ContentCalendarPage state={crm} /> : null}
+          {showReports && crm ? <ReportsPage state={crm} /> : null}
+          {showDocuments && crm ? <DocumentsPage state={crm} onNavigate={navigate} /> : null}
           </Suspense>
           {locked ? <p className="sr-only">Enter your workspace password to continue.</p> : null}
         </main>

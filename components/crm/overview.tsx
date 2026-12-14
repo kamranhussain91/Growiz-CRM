@@ -12,7 +12,9 @@ import { MeetingCalendar } from "./meeting-calendar"
 import { daysFromToday, localDateKey, parseLocalDate } from "./productivity-data"
 import { cash, currencyLabel } from "./finance-utils"
 import { crmAction } from "./client-api"
-import { isAdminRole, isTeamRole, roleLabel } from "./roles"
+import { clientCan, clientRoleOf, isAdminRole, isTeamRole, roleLabel } from "./roles"
+import { ClientKpis, PortalHighlights, usePortalDashboard } from "./client-dashboard"
+import { ClientTeamDialog } from "./client-team-dialog"
 
 type OverviewProps = {
   state: CrmState
@@ -407,6 +409,11 @@ function TeamOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }:
 
 function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings, onRequestTask }: OverviewProps) {
   const records = state.records
+  const portal = usePortalDashboard()
+  const [teamOpen, setTeamOpen] = useState(false)
+  // What this person's role covers: the owner sees everything; managers and viewers the work; accountants billing.
+  const canWork = clientCan(state.user, "work"), canBilling = clientCan(state.user, "billing"), canRequest = clientCan(state.user, "request")
+  const portalRole = clientRoleOf(state.user)
   const business = records.find((record) => record.kind === "client")
   const tasks = records.filter((record) => record.kind === "task")
   const invoices = records.filter((record) => record.kind === "invoice" && !["draft", "void"].includes(invoiceStatus(record).toLowerCase()))
@@ -448,7 +455,16 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings,
 
   return (
     <div className="overview-page">
-      <PageHeader title={business?.name || "Your workspace"} description="Your team&apos;s work, campaign results, and billing at a glance." actions={<>{onRequestTask ? <button className="button-primary" type="button" onClick={onRequestTask}>Request a task</button> : null}{business?.data.website ? <a className="button-secondary" href={String(business.data.website)} target="_blank" rel="noreferrer">Business website</a> : null}</>} />
+      <PageHeader title={business?.name || "Your workspace"} description={portalRole === "accountant" ? "Your invoices and payments with Growiz Media." : "This month's results, your team's work and what needs you, at a glance."} actions={<>{portalRole === "owner" ? <button className="button-secondary" type="button" onClick={() => setTeamOpen(true)}>Team</button> : null}{business?.data.website && canWork ? <a className="button-secondary" href={String(business.data.website)} target="_blank" rel="noreferrer">Business website</a> : null}{onRequestTask && canRequest ? <button className="button-primary" type="button" onClick={onRequestTask}>New request</button> : null}</>} />
+      {teamOpen ? <ClientTeamDialog onClose={() => setTeamOpen(false)} /> : null}
+      {canWork ? <ClientKpis data={portal.data} error={portal.error} onNavigate={onNavigate} /> : null}
+      <PortalHighlights data={portal.data} onNavigate={onNavigate} />
+      {portalRole === "accountant" ? <>
+        <div className="stat-grid stat-grid-client"><StatCard label="Invoices due" value={totalOutstanding} detail={`${pendingInvoices.length} outstanding`} tone={pendingInvoices.some(isOverdueInvoice) ? "danger" : "default"} onClick={() => onNavigate("client")} /></div>
+        <Panel title="Invoice summary" detail="Current balance and recent invoices" action={<button type="button" className="inline-action" onClick={() => onNavigate("client")}>All invoices</button>}>
+          {invoices.length ? <div className="overview-record-list">{invoices.slice(0, 8).map((record) => <RecordLine key={record.id} record={record} onOpen={onOpenRecord} supporting={cash(invoiceBalance(record, payments), record.data.currency)} />)}</div> : <EmptyState title="No invoices" description="Your invoices will appear here when issued." />}
+        </Panel>
+      </> : <>
       <Panel title="Needs your attention" detail="Reviews and payments that need a response" className="attention-panel client-attention-panel">
         {attention.length ? <div className="attention-list">{attention.map(({ record, title, detail }) => (
           <button type="button" key={`${record.id}-${title}`} className="attention-row" onClick={() => onOpenRecord(record)}>
@@ -465,7 +481,7 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings,
         <StatCard label="Tasks complete" value={`${completion}%`} detail={`${counts[3]} of ${totalTasks} tasks`} onClick={() => onNavigate("task")} />
         <StatCard label="Open tasks" value={tasks.filter((record) => !isComplete(record)).length} detail="In progress with your team" onClick={() => onNavigate("task")} />
         <StatCard label="Campaigns live" value={campaigns.filter((record) => rowStatus(record).toLowerCase() === "active").length} detail="Currently delivering" onClick={() => onNavigate("campaign")} />
-        <StatCard label="Invoices due" value={totalOutstanding} detail={`${pendingInvoices.length} outstanding`} tone={pendingInvoices.some(isOverdueInvoice) ? "danger" : "default"} />
+        {canBilling ? <StatCard label="Invoices due" value={totalOutstanding} detail={`${pendingInvoices.length} outstanding`} tone={pendingInvoices.some(isOverdueInvoice) ? "danger" : "default"} /> : null}
       </div>
       <div className="overview-columns overview-columns-client">
         <Panel title="Task progress" detail="Status of work across your account">
@@ -491,10 +507,11 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings,
         <Panel title="Latest creative & assets" detail="Recent materials shared with your team" action={<button type="button" className="inline-action" onClick={() => onNavigate("creatives-assets")}>View all</button>}>
           {creatives.length + assets.length ? <div className="overview-record-list">{[...creatives, ...assets].slice(0, 5).map((record) => <RecordLine key={record.id} record={record} onOpen={onOpenRecord} />)}</div> : <EmptyState title="No creative files yet" description="Shared creatives and business assets will appear here." />}
         </Panel>
-        <Panel title="Invoice summary" detail="Current balance and recent invoices">
+        {canBilling ? <Panel title="Invoice summary" detail="Current balance and recent invoices">
           {invoices.length ? <div className="overview-record-list">{invoices.slice(0, 4).map((record) => <RecordLine key={record.id} record={record} onOpen={onOpenRecord} supporting={cash(invoiceBalance(record, payments), record.data.currency)} />)}</div> : <EmptyState title="No invoices" description="Your invoices will appear here when issued." />}
-        </Panel>
+        </Panel> : null}
       </div>
+      </>}
     </div>
   )
 }

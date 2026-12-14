@@ -21,7 +21,7 @@ import { FinanceDialog } from "./finance-dialog"
 import { GrowizLoading } from "./loading"
 import { downloadInvoicePdf, invoiceForDisplay, styledInvoiceStatus } from "./invoice-data"
 import { amountPaid, dateGap, invoiceNumber, invoiceStatus } from "./finance-utils"
-import { canSeeBilling, canSeeCampaigns, isCreativeRole, isTeamRole, roleLabel } from "./roles"
+import { canSeeBilling, canSeeCampaigns, clientRoleOf, isCreativeRole, isTeamRole, roleLabel } from "./roles"
 
 const InvoicePaper = lazy(() => import("./invoice-paper").then((module) => ({ default: module.InvoicePaper })))
 
@@ -164,7 +164,10 @@ function ClientHub({ client, state, tab, setTab, onBack, onCreate, onEdit }: {
   const clientAssignments = (state.assignments || []).filter((assignment) => assignment.client_id === client.id)
   // Invoices and payments are only for admins and the client who is billed. Team, designers and video editors never see them.
   const tabs: ClientTab[] = (isClient ? ["Overview", "Tasks", "Invoices & Payments", "Messages", "Meetings", "Files", "Profile"] as ClientTab[] : ["Overview", "Tasks", "Campaigns", "Creatives & Assets", "Invoices & Payments", ...(isAdmin ? ["Profitability"] : []), "Messages", "Meetings", "Files", "Profile"] as ClientTab[]).filter((name) => (showBilling || name !== "Invoices & Payments") && (canSeeCampaigns(state.user.role) || name !== "Campaigns"))
-  const activeTab: ClientTab = tabs.includes(tab) ? tab : "Overview"
+  // A client's team members only see the tabs their role covers (accountant: billing; manager/viewer: no billing).
+  const portalRole = clientRoleOf(state.user)
+  const roleTabs = portalRole === "accountant" ? tabs.filter((name) => ["Invoices & Payments", "Profile"].includes(name)) : portalRole && portalRole !== "owner" ? tabs.filter((name) => name !== "Invoices & Payments") : tabs
+  const activeTab: ClientTab = roleTabs.includes(tab) ? tab : roleTabs[0] || "Overview"
   const related = state.records.filter((record) => record.client === client.id)
   const tasks = related.filter((record) => record.kind === "task")
   const openTasks = tasks.filter((task) => !isComplete(task))
@@ -255,7 +258,7 @@ function ClientHub({ client, state, tab, setTab, onBack, onCreate, onEdit }: {
       {onBack ? <button className="button-secondary" type="button" onClick={onBack}><ArrowLeft aria-hidden="true" /> All clients</button> : null}
     </>} />
     <section className="client-hub-contact-strip"><StatusBadge status={recordText(client, "status")} /><span>{recordText(client, "website") ? <a href={recordText(client, "website")} target="_blank" rel="noopener noreferrer">{recordText(client, "website")} <ArrowUpRight aria-hidden="true" /></a> : "Website not set"}</span><span><Users aria-hidden="true" /> {teamNames.length ? teamNames.join(", ") : "No assigned team"}</span>{!isClient ? <ClientLocalTime client={client} /> : null}</section>
-    <nav className="client-hub-tabs" aria-label="Client workspace sections">{tabs.map((name) => { const Icon = tabIcons[name]; return <button key={name} type="button" aria-current={activeTab === name ? "page" : undefined} onClick={() => setTab(name)}><Icon aria-hidden="true" />{name}</button> })}</nav>
+    <nav className="client-hub-tabs" aria-label="Client workspace sections">{roleTabs.map((name) => { const Icon = tabIcons[name]; return <button key={name} type="button" aria-current={activeTab === name ? "page" : undefined} onClick={() => setTab(name)}><Icon aria-hidden="true" />{name}</button> })}</nav>
     <section className="overview-panel client-hub-content" aria-live="polite">{tabsByName[activeTab]}</section>
     {showReport ? createPortal(<div className="client-report-host"><ClientReport client={client} state={state} onClose={() => setShowReport(false)} /></div>, document.body) : null}
   </div>

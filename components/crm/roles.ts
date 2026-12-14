@@ -56,3 +56,30 @@ export function canSeeCampaigns(role: CrmRole | undefined | null) {
 export function canManageCampaigns(role: CrmRole | undefined | null) {
   return isAdminRole(role) || role === "team" || role === "marketer"
 }
+
+export type ClientRole = "owner" | "manager" | "sales" | "accountant" | "viewer"
+export const CLIENT_ROLE_LABELS: Record<ClientRole, string> = { owner: "Business owner", manager: "Manager", sales: "Sales staff", accountant: "Accountant", viewer: "Viewer" }
+export const CLIENT_ROLE_HINTS: Record<Exclude<ClientRole, "owner">, string> = {
+  manager: "Dashboard, leads, approvals, requests, content, reports and brand kit. No invoices or agreements.",
+  sales: "Only the leads assigned to them.",
+  accountant: "Invoices and payments only.",
+  viewer: "Dashboard, leads, content, reports and brand kit, read only.",
+}
+
+/** The client-side role of a client login (the business owner when not set). */
+export function clientRoleOf(user: { role: CrmRole; clientRole?: string; clientStaff?: boolean } | null | undefined): ClientRole | null {
+  if (!user || user.role !== "client") return null
+  if (user.clientStaff) return "sales"
+  return (["owner", "manager", "sales", "accountant", "viewer"].includes(String(user.clientRole)) ? user.clientRole : "owner") as ClientRole
+}
+
+/** Which portal areas a client team member sees. Admins and the agency team are handled by their own rules. */
+export function clientCan(user: Parameters<typeof clientRoleOf>[0], area: "leads" | "work" | "billing" | "documents" | "team" | "approve" | "request" | "content" | "reports") {
+  const role = clientRoleOf(user)
+  if (!role) return false
+  if (role === "owner") return true
+  if (role === "sales") return area === "leads"
+  if (role === "accountant") return area === "billing"
+  if (role === "manager") return !["billing", "documents", "team"].includes(area)
+  return ["leads", "work", "content", "reports"].includes(area)
+}

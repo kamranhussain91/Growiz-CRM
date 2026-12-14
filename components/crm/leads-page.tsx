@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { CalendarClock, Download, KeyRound, UserPlus, Users, LayoutGrid, List, Mail, MessageCircle, Phone, Plus, Search, Trash2, Upload, X } from "lucide-react"
+import { CalendarClock, Download, Users, LayoutGrid, List, Mail, MessageCircle, Phone, Plus, Search, Trash2, Upload, X } from "lucide-react"
 import type { CrmState } from "./types"
 import { crmAction } from "./client-api"
 import { confirmAction } from "./confirm-dialog"
@@ -10,6 +10,8 @@ import { EmptyState, PageHeader, StatCard } from "./design-system"
 import { DateRangeControl, rangeDates, rangeLabel, type DateRangeValue } from "./ads-manager"
 import { ago, BOARD_STAGES, countLeads, downloadText, guessMapping, MAPPING_FIELDS, minutesLabel, parseCsv, pct, pkr, SOURCE_LABEL, STAGES, stageLabel, toCsv, type Lead, type LeadSourceInfo, type LeadStage, type LeadPerson, plural, DEAL_CURRENCIES, dealMoney, wonTotals } from "./leads-shared"
 import "./leads.css"
+import { ClientTeamDialog } from "./client-team-dialog"
+import { clientRoleOf } from "./roles"
 
 type ListResult = { isStaff?: boolean; people?: LeadPerson[]; leads: Lead[]; sources: LeadSourceInfo[]; meetingLabel: string; lostReasons: string[] }
 const ALL_TIME: DateRangeValue = { preset: "maximum", since: "", until: "" }
@@ -71,6 +73,9 @@ export function LeadsPage({ state }: { state: CrmState }) {
 
   const meetingLabel = data?.meetingLabel || "Meeting"
   const isStaff = Boolean(data?.isStaff)
+  // Viewers see the pipeline read-only; only the business owner manages the team.
+  const portalRole = clientRoleOf(state.user)
+  const viewOnly = portalRole === "viewer"
   const people = useMemo(() => data?.people || [], [data])
   const leads = useMemo(() => data?.leads || [], [data])
   const ranged = useMemo(() => leads.filter((lead) => inRange(lead, range)), [leads, range])
@@ -101,6 +106,7 @@ export function LeadsPage({ state }: { state: CrmState }) {
 
   async function moveStage(lead: Lead, stage: LeadStage) {
     if (stage === lead.stage) return
+    if (viewOnly) { showToast("Your account can view leads but not change them."); return }
     if (stage === "won" || stage === "lost") { setSelectedId(lead.id); showToast(stage === "won" ? "Add the deal value to mark this lead as won." : "Pick a reason to mark this lead as lost."); return }
     const saved = await save(lead, { stage })
     if (saved) showToast(`${lead.name} moved to ${stageLabel(stage, meetingLabel)}.`)
@@ -137,10 +143,10 @@ export function LeadsPage({ state }: { state: CrmState }) {
   return <div className="leads-page">
     <PageHeader eyebrow={`LEADS · ${state.records.find((record) => record.kind === "client" && record.id === state.user.client)?.name || "YOUR BUSINESS"}`.toUpperCase()} title={isStaff ? "My leads" : "Leads"} description={isStaff ? "Leads assigned to you. Call or WhatsApp, move each lead forward and never miss a follow-up." : "Every enquiry from your ads in one place. Call or WhatsApp, move each lead forward and never miss a follow-up."}
       actions={<>
-        {!isStaff ? <button className="button-secondary" type="button" onClick={() => setDialog("team")}><Users aria-hidden="true" /> Sales team</button> : null}
-        {!isStaff ? <button className="button-secondary" type="button" onClick={() => setDialog("import")}><Upload aria-hidden="true" /> Import CSV</button> : null}
+        {portalRole === "owner" ? <button className="button-secondary" type="button" onClick={() => setDialog("team")}><Users aria-hidden="true" /> Team</button> : null}
+        {!isStaff && !viewOnly ? <button className="button-secondary" type="button" onClick={() => setDialog("import")}><Upload aria-hidden="true" /> Import CSV</button> : null}
         <button className="button-secondary" type="button" disabled={!filtered.length} onClick={() => exportCsv(filtered)}><Download aria-hidden="true" /> Export</button>
-        <button className="button-primary" type="button" onClick={() => setDialog("add")}><Plus aria-hidden="true" /> Add lead</button>
+        {!viewOnly ? <button className="button-primary" type="button" onClick={() => setDialog("add")}><Plus aria-hidden="true" /> Add lead</button> : null}
       </>} />
 
 
@@ -180,7 +186,7 @@ export function LeadsPage({ state }: { state: CrmState }) {
 
     {selected ? <LeadDrawer key={selected.id} lead={selected} meetingLabel={meetingLabel} lostReasons={data.lostReasons} people={isStaff ? [] : people} onClose={() => setSelectedId("")} onSave={save} onDelete={isStaff ? undefined : () => void deleteLeads([selected.id])} /> : null}
     {dialog === "add" ? <AddLeadDialog campaigns={campaigns} onClose={() => setDialog("")} onCreated={(lead) => { setData((current) => current ? { ...current, leads: [lead, ...current.leads] } : current); setDialog(""); setSelectedId(lead.id); showToast("Lead added.") }} /> : null}
-    {dialog === "team" ? <TeamDialog onClose={() => setDialog("")} onChanged={() => void load(true)} /> : null}
+    {dialog === "team" ? <ClientTeamDialog onClose={() => setDialog("")} onChanged={() => void load(true)} /> : null}
     {dialog === "import" ? <ImportDialog onClose={() => setDialog("")} onImported={(message) => { setDialog(""); showToast(message); void load(true) }} /> : null}
   </div>
 }
@@ -403,51 +409,3 @@ function ImportDialog({ onClose, onImported }: { onClose: () => void; onImported
   </div>
 }
 
-type StaffMember = { email: string; name: string; active: boolean; lastActive: number; leads: number; addedAt: number }
-
-function tempPassword() {
-  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz"
-  const pick = (n: number) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (value) => letters[value % letters.length]).join("")
-  return `${pick(4)}${1000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 9000)}${pick(3)}`
-}
-
-/** Business owner adds sales staff who can log in and work only the leads assigned to them. */
-function TeamDialog({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
-  const [staff, setStaff] = useState<StaffMember[] | null>(null)
-  const [form, setForm] = useState({ name: "", email: "", password: tempPassword() })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState("")
-  const [created, setCreated] = useState<{ email: string; password: string } | null>(null)
-  useEffect(() => { void crmAction<{ staff: StaffMember[] }>({ action: "clientStaffList" }).then((result) => setStaff(result.staff)).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load your team.")) }, [])
-  async function add() {
-    setBusy(true); setError("")
-    try {
-      const result = await crmAction<{ staff: StaffMember[] }>({ action: "clientStaffSave", ...form })
-      setStaff(result.staff); setCreated({ email: form.email.trim().toLowerCase(), password: form.password }); setForm({ name: "", email: "", password: tempPassword() }); onChanged()
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not add this person.") }
-    finally { setBusy(false) }
-  }
-  async function remove(member: StaffMember) {
-    if (!await confirmAction({ title: `Remove ${member.name}?`, message: "They can no longer log in. Their leads become unassigned so you can give them to someone else.", confirmLabel: "Remove", tone: "danger" })) return
-    try { const result = await crmAction<{ staff: StaffMember[] }>({ action: "clientStaffRemove", email: member.email }); setStaff(result.staff); onChanged(); showToast("Removed.") }
-    catch (reason) { showToast(reason instanceof Error ? reason.message : "Could not remove.") }
-  }
-  return <div className="lead-modal-layer" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
-    <div className="lead-modal is-wide" role="dialog" aria-modal="true" aria-labelledby="team-title">
-      <div className="lead-modal-head"><h2 id="team-title">Sales team</h2><button className="icon-button" type="button" aria-label="Close" onClick={onClose}><X aria-hidden="true" /></button></div>
-      <p className="lead-modal-note">Add the people who call your leads. They log in with their own email and only see the leads you assign to them: no billing, reports or other pages.</p>
-      {staff === null ? <p className="lead-modal-note">Loading…</p> : staff.length ? <ul className="lead-staff-list">{staff.map((member) => <li key={member.email}>
-        <div><strong>{member.name}</strong><small>{member.email} · {plural(member.leads, "lead")} assigned · {member.lastActive ? `active ${ago(member.lastActive)}` : "not logged in yet"}</small></div>
-        <button className="finance-danger-button" type="button" onClick={() => void remove(member)}><Trash2 aria-hidden="true" /> Remove</button>
-      </li>)}</ul> : <p className="lead-modal-note">No sales staff yet.</p>}
-      {created ? <div className="lead-staff-created" role="status"><KeyRound aria-hidden="true" /><div><strong>Share these login details with them</strong><span>Email: {created.email}</span><span>Temporary password: <code>{created.password}</code></span><small>They should change it after the first login. This password is not shown again.</small></div></div> : null}
-      <div className="lead-edit-grid">
-        <label>Name<input value={form.name} placeholder="e.g. Ahmed" onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
-        <label>Email<input type="email" value={form.email} placeholder="ahmed@yourbusiness.com" onChange={(event) => setForm({ ...form, email: event.target.value })} /></label>
-        <label>Temporary password<input value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} /></label>
-      </div>
-      {error ? <p className="lead-modal-error" role="alert">{error}</p> : null}
-      <div className="lead-modal-actions"><button className="button-secondary" type="button" onClick={onClose}>Done</button><button className="button-primary" type="button" disabled={busy || !form.email.trim() || form.password.length < 8} onClick={() => void add()}><UserPlus aria-hidden="true" /> Add to team</button></div>
-    </div>
-  </div>
-}

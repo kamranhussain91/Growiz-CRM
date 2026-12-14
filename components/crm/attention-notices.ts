@@ -3,6 +3,7 @@ import { cash } from "./finance-utils"
 import { daysFromToday, localDateKey, parseLocalDate } from "./productivity-data"
 import { recordText, type CrmRecord, type CrmState } from "./types"
 import { isTeamRole } from "./roles"
+import { isClientRequest, requestOverdue, waitedLabel, requestCreatedAt } from "./requests-data"
 
 const taskDue = (record: CrmRecord) => recordText(record, "dueDate") || recordText(record, "date")
 const status = (record: CrmRecord) => recordText(record, "status").toLowerCase()
@@ -55,6 +56,8 @@ export function buildAttentionNotices(state: CrmState): AttentionNotice[] {
     }
     const followUp = record.kind === "lead" ? recordText(record, "followUp") : ""
     if (followUp && followUp <= today && !["won", "lost"].includes(stage)) leads.push({ record, label: "Lead follow-up due", detail: `${record.name} · ${formatDate(followUp)}` })
+    // Client requests nobody has picked up within the 24 working-hour response target.
+    if (admin && isClientRequest(record) && requestOverdue(record)) attention.push({ record, label: "Request past response time", detail: `${client} · ${record.name} · waiting ${waitedLabel(Date.now() - requestCreatedAt(record))}` })
     if (admin && record.kind === "task" && record.data.needsAttention === true) attention.push({ record, label: "Task needs attention", detail: `${record.clientName || "Client task"} · ${String(record.data.attentionReason || record.name)}` })
   }
   return notices.concat(overdueTasks, overdueInvoices, upcomingTasks, upcomingInvoices, reviews, activity, leads, attention).slice(0, 12)

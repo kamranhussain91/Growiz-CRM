@@ -75,3 +75,9 @@ export function wallTimeToInstant(value: string, zone = workspaceZone) {
 export function dateTimeIn(zone: string, at: Date | number) {
   return new original.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }).format(at)
 }
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+/** "December 2026" for a calendar month built from local date parts (never shifted by a display time zone). */
+export function monthYearLabel(date: Date) {
+  return `${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`
+}
