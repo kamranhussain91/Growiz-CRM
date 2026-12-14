@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { ArrowLeft, ChevronRight, CircleCheck, CircleMinus, CircleX, ShieldCheck, TriangleAlert, Copy, FileInput, LayoutGrid, Link2, List, RefreshCw, Search, Sheet, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react"
+import { ArrowLeft, BookOpen, ChevronDown, ChevronRight, Database, Send, Settings2, CircleCheck, CircleMinus, CircleX, ShieldCheck, TriangleAlert, Copy, FileInput, LayoutGrid, Link2, List, RefreshCw, Search, Sheet, Trash2 } from "lucide-react"
 import type { CrmState } from "./types"
 import { crmAction } from "./client-api"
 import { confirmAction } from "./confirm-dialog"
@@ -189,35 +189,43 @@ function ClientQuality({ isAdmin, clientId, clientName, range, onRange, serviceA
   </div>
 }
 
+type FoldTone = "ok" | "warn" | "fail" | "none"
+type FoldProps = { open: boolean; onToggle: () => void }
+const PILL: Record<FoldTone, string> = { ok: "Working", warn: "Review", fail: "Fix", none: "Not set" }
+
+/** One Lead Connectivity section: a compact card that opens like a dropdown. */
+function Fold({ id, open, onToggle, icon: Icon, title, summary, tone, pill, children }: FoldProps & { id: string; icon: ComponentType<{ "aria-hidden"?: boolean }>; title: string; summary: ReactNode; tone: FoldTone; pill?: string; children: ReactNode }) {
+  return <section className={`lq-fold is-${tone}${open ? " is-open" : ""}`}>
+    <button type="button" className="lq-fold-head" aria-expanded={open} aria-controls={`lq-fold-${id}`} onClick={onToggle}>
+      <span className="lq-fold-icon"><Icon aria-hidden /></span>
+      <span className="lq-fold-text"><strong>{title}</strong><small>{summary}</small></span>
+      {pill !== "" ? <span className={`lq-pill is-${tone}`}>{pill || PILL[tone]}</span> : null}
+      <ChevronDown aria-hidden="true" className="lq-fold-chevron" />
+    </button>
+    {open ? <div className="lq-fold-body" id={`lq-fold-${id}`}>{children}</div> : null}
+  </section>
+}
+
 function LeadConnectivity({ clientId, sources, serviceAccount, sheetsReady, onChanged }: { clientId: string; sources: LeadSourceInfo[]; serviceAccount: string; sheetsReady: boolean; onChanged: () => void }) {
-  const healthy = sources.filter((source) => source.status !== "error" && !source.lastError).length
-  const last = Math.max(0, ...sources.map((source) => source.lastSyncedAt))
-  return <>
-    <div className="leads-stats lq-connect-stats">
-      <StatCard label="Connected sources" value={sources.length.toLocaleString()} detail={sources.length ? `${healthy} working · ${sources.length - healthy} need attention` : "Nothing connected yet"} tone={sources.length && healthy < sources.length ? "danger" : sources.length ? "success" : "default"} />
-      <StatCard label="Last sync" value={last ? ago(last) : "—"} detail="Every 10 minutes, automatically" />
-      <StatCard label="Rows read" value={sources.reduce((sum, source) => sum + source.lastCount, 0).toLocaleString()} detail="Across all connected tabs" />
-      <StatCard label="Google Sheets" value={sheetsReady ? "Ready" : "Not set up"} detail={sheetsReady ? "Service account active" : "Add GOOGLE_SERVICE_ACCOUNT_JSON"} tone={sheetsReady ? "success" : "warning"} />
-    </div>
-    <MetaHealthCheck clientId={clientId} />
-    <div className="lq-grid">
-      <LeadSources clientId={clientId} sources={sources} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onChanged={onChanged} />
-      <div style={{ display: "grid", gap: 14, alignContent: "start" }}>
-      <PipelineSettings clientId={clientId} />
-      <ConversionsApiCard clientId={clientId} />
-      <section className="overview-panel">
-        <div className="overview-panel-heading"><div><h2>How to connect</h2><p>Only the owner and admins see this tab. The client never sees which sheet feeds their pipeline.</p></div></div>
-        <ol className="lq-steps">
-          <li>Open the client&apos;s leads spreadsheet → <strong>Share</strong> → add this email as <strong>Viewer</strong>:
-            <div className="lq-copy"><code>{serviceAccount || "Service account not configured"}</code><button className="button-secondary" type="button" onClick={() => { void navigator.clipboard?.writeText(serviceAccount); showToast("Email copied.") }}><Copy aria-hidden="true" style={{ width: 13, height: 13 }} /> Copy</button></div></li>
-          <li>Click <strong>Connect sheet</strong>, paste the link and click <strong>Check sheet</strong>.</li>
-          <li>Choose the <strong>tab</strong> (a spreadsheet with several tabs shows a dropdown; a link ending in #gid picks that tab).</li>
-          <li>Match the columns, then <strong>Connect &amp; import</strong>. Each tab you connect syncs on its own.</li>
-        </ol>
-      </section>
-      </div>
-    </div>
-  </>
+  const [open, setOpen] = useState("")
+  const fold = (id: string): FoldProps => ({ open: open === id, onToggle: () => setOpen((current) => current === id ? "" : id) })
+  return <div className="lq-folds">
+    <MetaHealthCheck clientId={clientId} {...fold("health")} />
+    <LeadSources clientId={clientId} sources={sources} serviceAccount={serviceAccount} sheetsReady={sheetsReady} onChanged={onChanged} {...fold("sources")} />
+    <ConversionsApiCard clientId={clientId} {...fold("capi")} />
+    <PipelineSettings clientId={clientId} {...fold("pipeline")} />
+    <Fold id="howto" icon={BookOpen} title="How to connect" summary="Share the client's sheet with the Growiz service account, or connect their Meta forms." tone="none" pill="" {...fold("howto")}>
+      <p className="lq-hint">Only the owner and admins see this tab. The client never sees which sheet feeds their pipeline.</p>
+      <ol className="lq-steps">
+        <li>Open the client&apos;s leads spreadsheet → <strong>Share</strong> → add this email as <strong>Viewer</strong>:
+          <div className="lq-copy"><code>{serviceAccount || "Service account not configured"}</code><button className="button-secondary" type="button" onClick={() => { void navigator.clipboard?.writeText(serviceAccount); showToast("Email copied.") }}><Copy aria-hidden="true" style={{ width: 13, height: 13 }} /> Copy</button></div></li>
+        <li>Open <strong>Lead sources</strong> above → <strong>Connect sheet</strong>, paste the link and click <strong>Check sheet</strong>.</li>
+        <li>Choose the <strong>tab</strong> (a spreadsheet with several tabs shows a dropdown; a link ending in #gid picks that tab).</li>
+        <li>Match the columns (map the <strong>id</strong> column to Lead ID), then <strong>Connect &amp; import</strong>.</li>
+        <li>Or use <strong>Connect Meta forms</strong>: pick the client&apos;s Page and tick its forms.</li>
+      </ol>
+    </Fold>
+  </div>
 }
 
 type HealthCheck = { key: string; label: string; status: "ok" | "warn" | "fail" | "skip"; detail: string; fix: string }
@@ -225,7 +233,7 @@ type HealthResult = { checkedAt: number; overall: "ok" | "warn" | "fail"; tally:
 const HEALTH_ICON = { ok: CircleCheck, warn: TriangleAlert, fail: CircleX, skip: CircleMinus }
 
 /** Verifies the client's whole Meta setup with the system user's own access, and says how to fix each gap. */
-function MetaHealthCheck({ clientId }: { clientId: string }) {
+function MetaHealthCheck({ clientId, ...foldProps }: { clientId: string } & FoldProps) {
   const [result, setResult] = useState<HealthResult | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => { setResult(null); void crmAction<{ last: HealthResult | null }>({ action: "metaHealthLast", client: clientId }).then((data) => setResult(data.last)).catch(() => undefined) }, [clientId])
@@ -236,11 +244,9 @@ function MetaHealthCheck({ clientId }: { clientId: string }) {
     finally { setBusy(false) }
   }
   const headline = !result ? "Not checked yet" : result.overall === "ok" ? "Everything works" : result.overall === "warn" ? `${result.tally.warn} to review` : `${result.tally.fail} to fix${result.tally.warn ? ` · ${result.tally.warn} to review` : ""}`
-  return <section className={`overview-panel lq-health is-${result?.overall || "none"}`}>
-    <div className="overview-panel-heading">
-      <div><h2><ShieldCheck aria-hidden="true" /> Meta health check · {headline}</h2><p>{result ? `Checked ${ago(result.checkedAt)} with the Growiz CRM system user's own access.` : "Tests the token, ad account, Page and Leads access, lead source, dataset and Conversions API for this client."}</p></div>
-      <button className="button-primary" type="button" disabled={busy} onClick={() => void run()}><RefreshCw aria-hidden="true" className={busy ? "is-spinning" : ""} /> {busy ? "Checking…" : result ? "Run again" : "Run check"}</button>
-    </div>
+  const tone: FoldTone = result?.overall || "none"
+  return <Fold id="health" icon={ShieldCheck} title="Meta health check" summary={result ? `${headline} · checked ${ago(result.checkedAt)}` : "Not checked yet: tests token, ad account, Page, leads, dataset and delivery"} tone={tone} pill={!result ? "Not run" : result.overall === "ok" ? "Working" : result.overall === "warn" ? `${result.tally.warn} to review` : `${result.tally.fail} to fix`} {...foldProps}>
+    <div className="lq-fold-toolbar"><span>{result ? `Checked ${ago(result.checkedAt)} with the Growiz CRM system user's own access.` : "Runs with the Growiz CRM system user's own access."}</span><button className="button-primary" type="button" disabled={busy} onClick={() => void run()}><RefreshCw aria-hidden="true" className={busy ? "is-spinning" : ""} /> {busy ? "Checking…" : result ? "Run again" : "Run check"}</button></div>
     {result ? <ul className="lq-health-list">{result.checks.map((check) => {
       const Icon = HEALTH_ICON[check.status]
       return <li key={check.key} className={`is-${check.status}`}>
@@ -248,13 +254,13 @@ function MetaHealthCheck({ clientId }: { clientId: string }) {
         <div><strong>{check.label}</strong><span>{check.detail}</span>{check.fix && check.status !== "ok" ? <small><b>Fix:</b> {check.fix}</small> : null}</div>
       </li>
     })}</ul> : null}
-  </section>
+  </Fold>
 }
 
 type CapiState = { datasetId: string; enabled: boolean; adAccount: string; datasets: { id: string; name: string }[]; datasetError: string; summary: { sent7d: number; failed7d: number; pending: number; lastAt: number; metaLeads28d: number; coverage: number; recent: { event: string; status: string; message: string; at: number }[] } }
 
 /** Sends each stage change back to Meta so the ad delivery optimises for leads that turn into customers. */
-function ConversionsApiCard({ clientId }: { clientId: string }) {
+function ConversionsApiCard({ clientId, ...foldProps }: { clientId: string } & FoldProps) {
   const [data, setData] = useState<CapiState | null>(null)
   const [datasetId, setDatasetId] = useState("")
   const [testCode, setTestCode] = useState("")
@@ -268,8 +274,10 @@ function ConversionsApiCard({ clientId }: { clientId: string }) {
     catch (caught) { showToast(caught instanceof Error ? caught.message : "Something went wrong.") }
     finally { setBusy(false) }
   }
-  return <section className="overview-panel capi-card">
-    <div className="overview-panel-heading"><div><h2>Conversions API</h2><p>Sends each lead&apos;s stage (Contacted, Qualified, Converted, Lost…) back to Meta so ads find more buyers, not just form fillers.</p></div></div>
+  const capiTone: FoldTone = error ? "fail" : !data ? "none" : data.summary.failed7d ? "fail" : data.enabled ? (data.summary.metaLeads28d && data.summary.coverage < 60 ? "warn" : "ok") : data.datasetId ? "warn" : "none"
+  const capiSummary = error ? error : !data ? "Loading…" : !data.adAccount ? "Link the client's Meta ad account first" : data.enabled ? `On · ${plural(data.summary.sent7d, "event")} sent in 7 days${data.summary.metaLeads28d ? ` · coverage ${data.summary.coverage}%` : ""}${data.summary.failed7d ? ` · ${data.summary.failed7d} failed` : ""}` : data.datasetId ? "Off · dataset chosen, not switched on" : "Off · no dataset chosen"
+  return <Fold id="capi" icon={Send} title="Conversions API" summary={capiSummary} tone={capiTone} pill={capiTone === "none" ? "Off" : capiTone === "warn" && data && !data.enabled ? "Off" : undefined} {...foldProps}>
+    <p className="lq-hint">Sends each lead&apos;s stage (Contacted, Qualified, Converted, Lost…) back to the client&apos;s own Meta dataset, so their ads find more buyers, not just form fillers.</p>
     {error ? <p className="lead-modal-error">{error}</p> : !data ? <p className="lead-modal-note">Loading…</p> : !data.adAccount ? <p className="lead-modal-note">Link this client&apos;s Meta ad account first (client → Meta Ads). Then choose its dataset here.</p> : <>
       <div className="lead-inline-form">
         <label>Dataset (pixel)<select value={datasetId} disabled={busy} onChange={(event) => setDatasetId(event.target.value)}><option value="">Choose…</option>{data.datasets.map((dataset) => <option key={dataset.id} value={dataset.id}>{dataset.name} · {dataset.id}</option>)}{datasetId && !data.datasets.some((dataset) => dataset.id === datasetId) ? <option value={datasetId}>{datasetId}</option> : null}</select></label>
@@ -290,16 +298,15 @@ function ConversionsApiCard({ clientId }: { clientId: string }) {
       </div>
       {data.summary.recent.length ? <ul className="capi-events">{data.summary.recent.map((item, index) => <li key={index} className={item.status === "failed" ? "is-failed" : ""}><span>{item.event}{item.status === "failed" && item.message ? ` · ${item.message}` : ""}</span><small>{ago(item.at)}</small></li>)}</ul> : null}
     </>}
-  </section>
+  </Fold>
 }
 
-function PipelineSettings({ clientId }: { clientId: string }) {
+function PipelineSettings({ clientId, ...foldProps }: { clientId: string } & FoldProps) {
   const [label, setLabel] = useState("")
   const [saved, setSaved] = useState("")
   const [busy, setBusy] = useState(false)
   useEffect(() => { void crmAction<{ meetingLabel: string }>({ action: "leadSources", client: clientId }).then((result) => { setLabel(result.meetingLabel); setSaved(result.meetingLabel) }).catch(() => undefined) }, [clientId])
-  return <section className="overview-panel">
-    <div className="overview-panel-heading"><div><h2>Pipeline settings</h2><p>The name of the meeting stage in this client&apos;s Leads page.</p></div></div>
+  return <Fold id="pipeline" icon={Settings2} title="Pipeline settings" summary={saved ? `Meeting stage is called “${saved}” in the client's Leads page` : "Loading…"} tone="none" pill="" {...foldProps}>
     <div className="lead-inline-form">
       <label>Meeting stage name<select value={label} disabled={!saved || busy} onChange={(event) => setLabel(event.target.value)}>{["Meeting", "Site visit", "Appointment", "Demo"].map((option) => <option key={option}>{option}</option>)}</select></label>
       <button className="button-primary" type="button" disabled={!label || label === saved || busy} onClick={async () => {
@@ -309,10 +316,10 @@ function PipelineSettings({ clientId }: { clientId: string }) {
         finally { setBusy(false) }
       }}>{busy ? "Saving…" : "Save"}</button>
     </div>
-  </section>
+  </Fold>
 }
 
-function LeadSources({ clientId, sources, serviceAccount, sheetsReady, onChanged }: { clientId: string; sources: LeadSourceInfo[]; serviceAccount: string; sheetsReady: boolean; onChanged: () => void }) {
+function LeadSources({ clientId, sources, serviceAccount, sheetsReady, onChanged, ...foldProps }: { clientId: string; sources: LeadSourceInfo[]; serviceAccount: string; sheetsReady: boolean; onChanged: () => void } & FoldProps) {
   const [connecting, setConnecting] = useState<LeadSourceInfo | "new" | null>(null)
   const [metaSource, setMetaSource] = useState<LeadSourceInfo | "new" | null>(null)
   const [busy, setBusy] = useState("")
@@ -331,9 +338,15 @@ function LeadSources({ clientId, sources, serviceAccount, sheetsReady, onChanged
     try { const result = await crmAction<{ sources: LeadSourceInfo[] }>({ action: "leadSources", client: clientId }); setConnecting(result.sources.find((item) => item.id === source.id) || source) }
     catch (caught) { showToast(caught instanceof Error ? caught.message : "The sheet settings could not be opened.") }
   }
-  return <section className="overview-panel">
-    <div className="overview-panel-heading"><div><h2>Lead sources</h2><p>New leads from a connected sheet or Meta lead form arrive in the client&apos;s portal every 10 minutes.</p></div><div className="lq-source-actions">{sheetsReady ? <button className="button-primary" type="button" onClick={() => setConnecting("new")}><Link2 aria-hidden="true" /> Connect sheet</button> : null}<button className="button-secondary" type="button" onClick={() => setMetaSource("new")}><FileInput aria-hidden="true" /> Connect Meta forms</button></div></div>
-    {!sheetsReady ? <p className="lq-hint">Google Sheets isn&apos;t set up yet. Add GOOGLE_SERVICE_ACCOUNT_JSON in Vercel, then redeploy.</p> : null}
+  const failing = sources.filter((source) => source.status === "error" || source.lastError).length
+  const lastSync = Math.max(0, ...sources.map((source) => source.lastSyncedAt))
+  const sheets = sources.filter((source) => source.kind !== "meta").length
+  const metas = sources.length - sheets
+  const sourceTone: FoldTone = !sources.length ? "none" : failing ? "fail" : "ok"
+  const sourceSummary = !sources.length ? "Nothing connected yet" : [metas ? plural(metas, "Meta form connection") : "", sheets ? plural(sheets, "sheet") : "", lastSync ? `synced ${ago(lastSync)}` : "waiting for first sync", `${sources.reduce((sum, source) => sum + source.lastCount, 0).toLocaleString()} rows`, failing ? `${failing} failing` : ""].filter(Boolean).join(" · ")
+  return <>
+  <Fold id="sources" icon={Database} title="Lead sources" summary={sourceSummary} tone={sourceTone} pill={!sources.length ? "Not connected" : undefined} {...foldProps}>
+    <div className="lq-fold-toolbar"><span>New leads arrive in the client&apos;s portal every 10 minutes.{sheetsReady ? "" : " Google Sheets isn't set up yet (GOOGLE_SERVICE_ACCOUNT_JSON)."}</span><div className="lq-source-actions">{sheetsReady ? <button className="button-primary" type="button" onClick={() => setConnecting("new")}><Link2 aria-hidden="true" /> Connect sheet</button> : null}<button className="button-secondary" type="button" onClick={() => setMetaSource("new")}><FileInput aria-hidden="true" /> Connect Meta forms</button></div></div>
     <div style={{ display: "grid", gap: 8 }}>
       {sources.map((source) => <div className="lq-source" key={source.id}>
         <div className="lq-source-head"><strong><Sheet aria-hidden="true" style={{ width: 14, height: 14, verticalAlign: -2 }} /> {source.kind === "meta" ? "Meta forms · " : ""}{source.title || "Google Sheet"}{source.tab ? ` · ${source.tab}` : ""}</strong><small>{source.status === "syncing" ? "Syncing…" : source.lastSyncedAt ? `Synced ${ago(source.lastSyncedAt)} · ${source.lastCount} ${source.kind === "meta" ? "leads" : "rows"}` : "Waiting for first sync"}</small></div>
@@ -342,9 +355,10 @@ function LeadSources({ clientId, sources, serviceAccount, sheetsReady, onChanged
       </div>)}
       {!sources.length ? <p className="lq-hint">Nothing connected yet.</p> : null}
     </div>
+  </Fold>
     {metaSource ? <ConnectMetaDialog clientId={clientId} source={metaSource === "new" ? null : metaSource} onClose={() => setMetaSource(null)} onSaved={() => { setMetaSource(null); onChanged() }} /> : null}
     {connecting ? <ConnectSheetDialog clientId={clientId} source={connecting === "new" ? null : connecting} serviceAccount={serviceAccount} onClose={() => setConnecting(null)} onSaved={() => { setConnecting(null); onChanged() }} /> : null}
-  </section>
+  </>
 }
 
 function ConnectMetaDialog({ clientId, source, onClose, onSaved }: { clientId: string; source: LeadSourceInfo | null; onClose: () => void; onSaved: () => void }) {
