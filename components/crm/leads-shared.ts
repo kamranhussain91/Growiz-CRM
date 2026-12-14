@@ -18,6 +18,7 @@ export type Lead = {
   stage: LeadStage
   lostReason: string
   dealValue: number
+  dealCurrency?: DealCurrency
   followUp: string
   firstContactAt: number
   qualifiedAt: number
@@ -39,6 +40,7 @@ export type LeadCounts = {
   qualified: number
   duplicates: number
   wonValue: number
+  wonByCurrency: Partial<Record<DealCurrency, number>>
   overdueFollowUps: number
   waiting24h: number
   new: number
@@ -62,6 +64,7 @@ export const SOURCE_LABEL: Record<string, string> = { sheet: "Ad lead form", met
 /** Same "reached at least" rules as the server, so the client's numbers match what the team sees. */
 export function countLeads(leads: Lead[], now = Date.now()): LeadCounts {
   const byStage = Object.fromEntries(STAGES.map((stage) => [stage, 0])) as Record<LeadStage, number>
+  const wonByCurrency: Partial<Record<DealCurrency, number>> = {}
   let contacted = 0, qualified = 0, duplicates = 0, wonValue = 0, responseTotal = 0, responded = 0, overdueFollowUps = 0, waiting24h = 0
   const today = new Date(now).toLocaleDateString("en-CA")
   for (const lead of leads) {
@@ -69,12 +72,12 @@ export function countLeads(leads: Lead[], now = Date.now()): LeadCounts {
     if (lead.stage !== "new" || lead.firstContactAt) contacted++
     if (["interested", "meeting", "won"].includes(lead.stage) || lead.qualifiedAt) qualified++
     if (lead.duplicateOf) duplicates++
-    if (lead.stage === "won") wonValue += lead.dealValue || 0
+    if (lead.stage === "won" && lead.dealValue) { const code = lead.dealCurrency || "PKR"; if (code === "PKR") wonValue += lead.dealValue; wonByCurrency[code] = (wonByCurrency[code] || 0) + lead.dealValue }
     if (lead.firstContactAt) { responseTotal += Math.max(0, (lead.firstContactAt - Math.max(lead.leadAt, lead.createdAt)) / 60000); responded++ }
     if (lead.stage === "new" && now - Math.max(lead.leadAt, lead.createdAt) > 24 * 3600000) waiting24h++
     if (lead.followUp && !["won", "lost", "junk"].includes(lead.stage) && lead.followUp < today) overdueFollowUps++
   }
-  return { total: leads.length, byStage, contacted, qualified, duplicates, wonValue, overdueFollowUps, waiting24h, new: byStage.new, won: byStage.won, lost: byStage.lost, junk: byStage.junk, unreachable: byStage.unreachable, avgResponseMinutes: responded ? Math.round(responseTotal / responded) : null }
+  return { total: leads.length, byStage, contacted, qualified, duplicates, wonValue, wonByCurrency, overdueFollowUps, waiting24h, new: byStage.new, won: byStage.won, lost: byStage.lost, junk: byStage.junk, unreachable: byStage.unreachable, avgResponseMinutes: responded ? Math.round(responseTotal / responded) : null }
 }
 
 export const pct = (part: number, total: number) => (total ? `${Math.round((part / total) * 1000) / 10}%` : "—")
@@ -179,3 +182,26 @@ export function guessMapping(headers: string[]) {
 export const plural = (count: number, word: string) => `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`
 
 export type LeadPerson = { email: string; name: string; staff: boolean }
+
+/** Currencies a client can record a closed deal in. */
+export const DEAL_CURRENCIES = [
+  { code: "PKR", label: "PKR · Pakistani Rupee", symbol: "Rs" },
+  { code: "USD", label: "USD · US Dollar", symbol: "$" },
+  { code: "AED", label: "AED · UAE Dirham", symbol: "AED" },
+  { code: "SAR", label: "SAR · Saudi Riyal", symbol: "SAR" },
+  { code: "GBP", label: "GBP · British Pound", symbol: "£" },
+  { code: "EUR", label: "EUR · Euro", symbol: "€" },
+] as const
+export type DealCurrency = (typeof DEAL_CURRENCIES)[number]["code"]
+
+/** "Rs 250,000", "$12,500", "AED 40,000" */
+export function dealMoney(value: number, currency: string = "PKR") {
+  const info = DEAL_CURRENCIES.find((item) => item.code === currency) || DEAL_CURRENCIES[0]
+  const amount = (Math.round(value * 100) / 100).toLocaleString("en", { maximumFractionDigits: 2 })
+  return info.symbol.length === 1 ? `${info.symbol}${amount}` : `${info.symbol} ${amount}`
+}
+
+/** Won totals per currency, biggest first: "Rs 30,250,000 · $5,000" */
+export function wonTotals(byCurrency: Partial<Record<string, number>> | undefined) {
+  return Object.entries(byCurrency || {}).filter(([, value]) => Number(value) > 0).sort((a, b) => Number(b[1]) - Number(a[1])).map(([code, value]) => dealMoney(Number(value), code)).join(" · ")
+}

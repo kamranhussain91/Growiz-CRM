@@ -364,3 +364,13 @@ td .lead-badge { margin-left: 6px; }
   .lq-fold-text small { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .lq-pill { display: none; }
 }
+
+/* Deal value (won leads) */
+.lead-table .lead-num { text-align: right; }
+.lead-deal-value { color: #15803d; font-weight: 650; font-variant-numeric: tabular-nums; }
+.lead-muted { color: var(--muted-foreground); }
+.lead-deal-form { flex-wrap: wrap; align-items: flex-end; }
+.lead-deal-form label { flex: 1 1 140px; }
+.lead-deal-preview { flex: 1 1 100%; margin: 0; color: #15803d; font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.lead-link-button { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--primary); font: inherit; font-weight: 600; cursor: pointer; }
+.lead-link-button:hover { text-decoration: underline; }

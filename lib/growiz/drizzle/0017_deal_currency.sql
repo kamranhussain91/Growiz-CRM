@@ -1,0 +1,1 @@
+ALTER TABLE client_leads ADD COLUMN deal_currency TEXT NOT NULL DEFAULT 'PKR';

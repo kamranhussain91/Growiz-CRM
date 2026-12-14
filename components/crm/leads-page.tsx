@@ -8,7 +8,7 @@ import { confirmAction } from "./confirm-dialog"
 import { showToast } from "./feedback"
 import { EmptyState, PageHeader, StatCard } from "./design-system"
 import { DateRangeControl, rangeDates, rangeLabel, type DateRangeValue } from "./ads-manager"
-import { ago, BOARD_STAGES, countLeads, downloadText, guessMapping, MAPPING_FIELDS, minutesLabel, parseCsv, pct, pkr, SOURCE_LABEL, STAGES, stageLabel, toCsv, type Lead, type LeadSourceInfo, type LeadStage, type LeadPerson, plural } from "./leads-shared"
+import { ago, BOARD_STAGES, countLeads, downloadText, guessMapping, MAPPING_FIELDS, minutesLabel, parseCsv, pct, pkr, SOURCE_LABEL, STAGES, stageLabel, toCsv, type Lead, type LeadSourceInfo, type LeadStage, type LeadPerson, plural, DEAL_CURRENCIES, dealMoney, wonTotals } from "./leads-shared"
 import "./leads.css"
 
 type ListResult = { isStaff?: boolean; people?: LeadPerson[]; leads: Lead[]; sources: LeadSourceInfo[]; meetingLabel: string; lostReasons: string[] }
@@ -127,7 +127,7 @@ export function LeadsPage({ state }: { state: CrmState }) {
   function exportCsv(list: Lead[]) {
     const rows = [["Name", "Phone", "Email", "City", "Stage", "Lost reason", "Deal value", "Follow-up", "Campaign", "Ad set", "Ad", "Form", "Source", "Received", ...new Set(list.flatMap((lead) => lead.answers.map((answer) => answer.q)))]]
     const answerColumns = rows[0].slice(14)
-    for (const lead of list) rows.push([lead.name, lead.phoneDisplay, lead.email, lead.city, stageLabel(lead.stage, meetingLabel), lead.lostReason, lead.dealValue ? String(lead.dealValue) : "", lead.followUp, lead.campaign, lead.adset, lead.ad, lead.form, SOURCE_LABEL[lead.source] || lead.source, new Date(lead.leadAt).toLocaleString("en-GB"), ...answerColumns.map((q) => lead.answers.find((answer) => answer.q === q)?.a || "")])
+    for (const lead of list) rows.push([lead.name, lead.phoneDisplay, lead.email, lead.city, stageLabel(lead.stage, meetingLabel), lead.lostReason, lead.dealValue ? `${lead.dealCurrency || "PKR"} ${lead.dealValue}` : "", lead.followUp, lead.campaign, lead.adset, lead.ad, lead.form, SOURCE_LABEL[lead.source] || lead.source, new Date(lead.leadAt).toLocaleString("en-GB"), ...answerColumns.map((q) => lead.answers.find((answer) => answer.q === q)?.a || "")])
     downloadText(`leads-${new Date().toLocaleDateString("en-CA")}.csv`, toCsv(rows))
   }
 
@@ -160,7 +160,7 @@ export function LeadsPage({ state }: { state: CrmState }) {
       <StatCard label="Contacted" value={pct(counts.contacted, counts.total)} detail={`${plural(counts.contacted, "lead")} · first reply ${minutesLabel(counts.avgResponseMinutes)}`} onClick={() => setStageFilter("contacted")} />
       <StatCard label="Qualified" value={pct(counts.qualified, counts.total)} detail={`${plural(counts.qualified, "lead")} interested or better`} tone="info" onClick={() => setStageFilter("interested")} />
       <StatCard label={stageLabel("meeting", meetingLabel)} value={pct(counts.byStage.meeting, counts.total)} detail={plural(counts.byStage.meeting, "lead")} tone="info" onClick={() => setStageFilter("meeting")} />
-      <StatCard label="Won" value={pct(counts.won, counts.total)} detail={counts.wonValue ? `${plural(counts.won, "deal")} · ${pkr(counts.wonValue)}` : plural(counts.won, "deal")} tone="success" onClick={() => setStageFilter("won")} />
+      <StatCard label="Won" value={pct(counts.won, counts.total)} detail={wonTotals(counts.wonByCurrency) ? `${plural(counts.won, "deal")} · ${wonTotals(counts.wonByCurrency)}` : plural(counts.won, "deal")} tone="success" onClick={() => setStageFilter("won")} />
       <StatCard label="Lost" value={pct(counts.lost, counts.total)} detail={plural(counts.lost, "lead")} tone={counts.lost ? "danger" : "default"} onClick={() => setStageFilter("lost")} />
       <StatCard label="Not reachable" value={pct(counts.unreachable, counts.total)} detail={plural(counts.unreachable, "lead")} tone={counts.unreachable ? "warning" : "default"} onClick={() => setStageFilter("unreachable")} />
       <StatCard label="Junk" value={pct(counts.junk, counts.total)} detail={plural(counts.junk, "lead")} tone={counts.junk / Math.max(1, counts.total) > 0.3 ? "danger" : "default"} onClick={() => setStageFilter("junk")} />
@@ -197,7 +197,7 @@ function LeadCard({ lead, meetingLabel, onOpen, draggable }: { lead: Lead; meeti
       {waiting ? <span className="lead-badge is-warning">Waiting 24h+</span> : null}
       {lead.followUp && !["won", "lost", "junk"].includes(lead.stage) ? <span className={`lead-badge ${followDue ? "is-danger" : ""}`}><CalendarClock aria-hidden="true" />{lead.followUp === today ? "Today" : new Date(lead.followUp + "T00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</span> : null}
       {lead.duplicateOf ? <span className="lead-badge">Duplicate</span> : null}
-      {lead.stage === "won" && lead.dealValue ? <span className="lead-badge is-success">{pkr(lead.dealValue)}</span> : null}
+      {lead.stage === "won" && lead.dealValue ? <span className="lead-badge is-success">{dealMoney(lead.dealValue, lead.dealCurrency)}</span> : null}
       {lead.stage === "lost" && lead.lostReason ? <span className="lead-badge">{lead.lostReason}</span> : null}
     </span>
   </button>
@@ -238,12 +238,13 @@ function LeadTable({ leads, meetingLabel, checked, onCheck, onOpen, onBulkStage,
       <button className="button-secondary" type="button" onClick={() => onCheck([])}>Clear</button>
     </div> : null}
     <div className="lead-table-wrap"><table className="lead-table">
-      <thead><tr><th><input type="checkbox" aria-label="Select all on this page" checked={allOnPage} onChange={(event) => onCheck(event.target.checked ? [...new Set([...checked, ...rows.map((lead) => lead.id)])] : checked.filter((id) => !rows.some((lead) => lead.id === id)))} /></th><th>Name</th><th>Phone</th><th>Stage</th><th>Campaign / Ad</th><th>City</th><th>Received</th><th>Follow-up</th></tr></thead>
+      <thead><tr><th><input type="checkbox" aria-label="Select all on this page" checked={allOnPage} onChange={(event) => onCheck(event.target.checked ? [...new Set([...checked, ...rows.map((lead) => lead.id)])] : checked.filter((id) => !rows.some((lead) => lead.id === id)))} /></th><th>Name</th><th>Phone</th><th>Stage</th><th className="lead-num">Deal value</th><th>Campaign / Ad</th><th>City</th><th>Received</th><th>Follow-up</th></tr></thead>
       <tbody>{rows.map((lead) => <tr key={lead.id} onClick={(event) => { if ((event.target as HTMLElement).closest("input")) return; onOpen(lead.id) }}>
         <td><input type="checkbox" aria-label={`Select ${lead.name}`} checked={checked.includes(lead.id)} onChange={(event) => onCheck(event.target.checked ? [...checked, lead.id] : checked.filter((id) => id !== lead.id))} /></td>
         <td><strong>{lead.name}</strong>{lead.duplicateOf ? <span className="lead-badge">Duplicate</span> : null}</td>
         <td className="lead-nowrap">{lead.phoneDisplay || lead.email || "—"}</td>
         <td><span className={`lead-stage-pill stage-${lead.stage}`}>{stageLabel(lead.stage, meetingLabel)}</span></td>
+        <td className="lead-num lead-nowrap">{lead.stage === "won" && lead.dealValue ? <strong className="lead-deal-value">{dealMoney(lead.dealValue, lead.dealCurrency)}</strong> : <span className="lead-muted">—</span>}</td>
         <td><span className="lead-table-sub">{lead.campaign || "—"}{lead.ad ? <small>{lead.ad}</small> : null}</span></td>
         <td>{lead.city || "—"}</td>
         <td className="lead-nowrap">{ago(lead.leadAt)}</td>
@@ -258,6 +259,7 @@ function LeadDrawer({ lead, meetingLabel, lostReasons, people, onClose, onSave, 
   const [pending, setPending] = useState<"" | "won" | "lost">("")
   const [reason, setReason] = useState(lead.lostReason || "")
   const [dealValue, setDealValue] = useState(lead.dealValue ? String(lead.dealValue) : "")
+  const [currency, setCurrency] = useState<string>(lead.dealCurrency || "PKR")
   const [note, setNote] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -295,8 +297,13 @@ function LeadDrawer({ lead, meetingLabel, lostReasons, people, onClose, onSave, 
             {STAGES.map((stage) => <button key={stage} type="button" disabled={busy} className={`stage-${stage}`} aria-pressed={lead.stage === stage || pending === stage} onClick={() => void pickStage(stage)}>{stageLabel(stage, meetingLabel)}</button>)}
           </div>
           {pending === "lost" ? <div className="lead-inline-form"><label>Why was it lost?<select value={reason} onChange={(event) => setReason(event.target.value)}><option value="">Choose a reason…</option>{lostReasons.map((item) => <option key={item}>{item}</option>)}</select></label><button className="button-primary" type="button" disabled={!reason || busy} onClick={async () => { if (await run({ stage: "lost", lostReason: reason })) setPending("") }}>Mark as lost</button></div> : null}
-          {pending === "won" ? <div className="lead-inline-form"><label>Deal value (PKR)<input inputMode="numeric" placeholder="e.g. 2500000" value={dealValue} onChange={(event) => setDealValue(event.target.value.replace(/[^\d.]/g, ""))} /></label><button className="button-primary" type="button" disabled={busy} onClick={async () => { if (await run({ stage: "won", dealValue: Number(dealValue || 0) })) setPending("") }}>Mark as won</button></div> : null}
-          {lead.stage === "won" && !pending ? <p className="lead-stage-note">Deal value: <strong>{lead.dealValue ? pkr(lead.dealValue) : "not set"}</strong></p> : null}
+          {pending === "won" ? <div className="lead-inline-form lead-deal-form">
+            <label>Currency<select value={currency} onChange={(event) => setCurrency(event.target.value)}>{DEAL_CURRENCIES.map((item) => <option key={item.code} value={item.code}>{item.label}</option>)}</select></label>
+            <label>Deal value<input inputMode="decimal" placeholder="e.g. 250000" value={dealValue} onChange={(event) => setDealValue(event.target.value.replace(/[^\d.]/g, ""))} /></label>
+            {Number(dealValue) ? <p className="lead-deal-preview">{dealMoney(Number(dealValue), currency)}</p> : null}
+            <button className="button-primary" type="button" disabled={busy} onClick={async () => { if (await run({ stage: "won", dealValue: Number(dealValue || 0), dealCurrency: currency })) setPending("") }}>{lead.stage === "won" ? "Save deal value" : "Mark as won"}</button>
+          </div> : null}
+          {lead.stage === "won" && !pending ? <p className="lead-stage-note">Deal value: <strong>{lead.dealValue ? dealMoney(lead.dealValue, lead.dealCurrency) : "not set"}</strong> <button className="lead-link-button" type="button" onClick={() => { setDealValue(lead.dealValue ? String(lead.dealValue) : ""); setCurrency(lead.dealCurrency || "PKR"); setPending("won") }}>Edit</button></p> : null}
           {lead.stage === "lost" && !pending ? <p className="lead-stage-note">Reason: <strong>{lead.lostReason || "—"}</strong></p> : null}
         </section>
 
