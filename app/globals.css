@@ -2808,3 +2808,12 @@ html:has(.login-page) { background: #F7F6FB; }
 /* Task drawer: the status row and stepper keep their height instead of being squeezed under the badges. */
 .task-drawer > .entity-drawer-header, .task-drawer > .entity-drawer-status, .task-drawer > .task-status-stepper { flex-shrink: 0; }
 .task-visibility-field > .button-secondary { min-height: 28px; padding: 0 10px; font-size: 12px; font-weight: 500; }
+
+/* Campaign cards: tighter header — name, client and range read as one block */
+.campaign-work-body { gap: 10px; }
+.campaign-work-title-row { min-height: 0; align-items: flex-start; }
+.campaign-work-title-row > div { gap: 6px; }
+.campaign-work-title-row h2 { font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.campaign-client-name { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; margin: -6px 0 0; color: var(--primary); font-size: 11.5px; font-weight: 600; letter-spacing: .01em; }
+.campaign-client-name::before { content: ""; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 999px; background: var(--primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent); }
+.campaign-card-range { margin: -2px 0 0; font-size: 10.5px; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--muted-foreground); }
