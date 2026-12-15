@@ -138,9 +138,15 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
     if (!draft) return
     setSaving(true)
     setError("")
+    const address = draft.email.trim().toLowerCase()
+    if (!editingEmail && state.members.some((member) => member.email.toLowerCase() === address)) {
+      setError("This email is already added. Open the existing person to change their access.")
+      setSaving(false)
+      return
+    }
     try {
       if (inviteMode) {
-        const result = await crmAction<{ ok?: boolean; inviteToken?: string }>({ action: "inviteMember", email: draft.email, display_name: draft.display_name, role: draft.role, client: draft.client, clients: draft.clients, ...(isTeamRole(draft.role) ? { accessUntil: draft.accessUntil, hourlyCost: draft.hourlyCost, weeklyHours: draft.weeklyHours } : {}) })
+        const result = await crmAction<{ ok?: boolean; inviteToken?: string }>({ action: "inviteMember", resend: Boolean(editingEmail), email: draft.email, display_name: draft.display_name, role: draft.role, client: draft.client, clients: draft.clients, ...(isTeamRole(draft.role) ? { accessUntil: draft.accessUntil, hourlyCost: draft.hourlyCost, weeklyHours: draft.weeklyHours } : {}) })
         if (!result.inviteToken) throw new Error("The invite link could not be created. Retry the request.")
         const url = `${window.location.origin}/invite?token=${encodeURIComponent(result.inviteToken)}`
         setInviteUrl(url)
@@ -149,7 +155,7 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
         showToast("Invite link created. It expires in 7 days.")
       } else {
         if (!editingEmail && !draft.password) throw new Error("Generate a password or enter one before granting access.")
-        await crmAction({ action: "member", email: draft.email, display_name: draft.display_name, role: draft.role, client: draft.client, clients: draft.clients, password: draft.password || undefined, active: draft.active, ...(isTeamRole(draft.role) ? { accessUntil: draft.accessUntil, hourlyCost: draft.hourlyCost, weeklyHours: draft.weeklyHours } : {}) })
+        await crmAction({ action: "member", isNew: !editingEmail, email: draft.email, display_name: draft.display_name, role: draft.role, client: draft.client, clients: draft.clients, password: draft.password || undefined, active: draft.active, ...(isTeamRole(draft.role) ? { accessUntil: draft.accessUntil, hourlyCost: draft.hourlyCost, weeklyHours: draft.weeklyHours } : {}) })
         await refreshCrm()
         setDraft(null)
         showToast(editingEmail ? "Workspace member updated." : "Workspace access granted.")

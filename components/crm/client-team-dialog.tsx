@@ -35,6 +35,8 @@ export function ClientTeamDialog({ onClose, onChanged }: { onClose: () => void; 
   useEffect(() => { void crmAction<{ staff: StaffMember[] }>({ action: "clientStaffList" }).then((result) => setStaff(result.staff)).catch((reason) => setError(reason instanceof Error ? reason.message : "Could not load your team.")) }, [])
   useEffect(() => { const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && !busy) onClose() }; window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey) }, [busy, onClose])
   async function add() {
+    const address = form.email.trim().toLowerCase()
+    if (staff?.some((member) => member.email.toLowerCase() === address)) { setError("This email is already added. Use a different email."); return }
     setBusy(true); setError("")
     try {
       const result = await crmAction<{ staff: StaffMember[] }>({ action: "clientStaffSave", ...form })
