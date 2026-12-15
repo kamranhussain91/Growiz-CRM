@@ -2895,3 +2895,13 @@ html:has(.login-page) { background: #F7F6FB; }
 /* Finance tabs stay pinned flush under the header at every screen size (the header is 56px, not the old 68px),
    so content never scrolls through a gap above the tabs. The shadow hides any sub-pixel seam. */
 .crm-shell .finance-tabs { top: var(--growiz-header-height); z-index: 15; box-shadow: 0 -2px 0 var(--background); }
+
+/* Owner/admin "My tasks" board: a one-line summary of your own work above the status columns. */
+.my-task-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.my-task-summary > div { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border: 1px solid var(--border); border-radius: 11px; background: var(--card); padding: 10px 13px; }
+.my-task-summary span { color: var(--muted-foreground); font-size: 12px; font-weight: 550; }
+.my-task-summary strong { font-size: 18px; font-weight: 700; }
+.my-task-summary .is-danger strong { color: #C42B3B; }
+.my-task-summary .is-warning strong { color: #B25E09; }
+@media (max-width: 700px) { .my-task-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.thread-tabs button svg { width: 14px; height: 14px; flex: 0 0 auto; }
