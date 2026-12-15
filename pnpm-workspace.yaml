@@ -3,3 +3,8 @@ pmOnFail: ignore
 minimumReleaseAgeExclude:
   - '@next/*'
   - next
+
+# Security: patched versions of indirect dependencies pulled in by @vercel/blob (audit clean).
+overrides:
+  cross-spawn: ^7.1.1
+  zod@4: ^4.6.6
