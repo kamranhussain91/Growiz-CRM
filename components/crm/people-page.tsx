@@ -8,6 +8,7 @@ import { EmptyState, PageHeader, StatusBadge } from "./design-system"
 import { crmAction, refreshCrm } from "./client-api"
 import { formatCrmDateTime } from "./productivity-data"
 import { showToast } from "./feedback"
+import { confirmAction } from "./confirm-dialog"
 import styles from "./productivity.module.css"
 import { isTeamRole, roleLabel, TEAM_ROLE_HINTS } from "./roles"
 
@@ -133,6 +134,27 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
     setError("")
   }
 
+  // Owners delete anyone except themselves and the owner; admins delete team members and client logins.
+  const canDelete = Boolean(editingEmail) && editingEmail !== state.user.email && (() => { const target = state.members.find((member) => member.email === editingEmail); return Boolean(target) && target?.role !== "owner" && (target?.role !== "admin" || state.user.role === "owner") })()
+  async function deleteMember() {
+    if (!editingEmail) return
+    const target = state.members.find((member) => member.email === editingEmail)
+    const name = target?.display_name || editingEmail
+    if (!await confirmAction({ title: `Delete ${name}?`, message: `${editingEmail} loses access right away and is removed from People & Access. Their open tasks go back to the admins and their leads become unassigned. Past activity, messages and completed work stay in the CRM. This cannot be undone.`, confirmLabel: "Delete person", tone: "danger" })) return
+    setSaving(true)
+    setError("")
+    try {
+      const result = await crmAction<{ releasedTasks?: number }>({ action: "memberDelete", email: editingEmail })
+      await refreshCrm()
+      setDraft(null)
+      showToast(result.releasedTasks ? `${name} deleted. ${result.releasedTasks} open task${result.releasedTasks === 1 ? "" : "s"} returned to the admins.` : `${name} deleted.`)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "This person could not be deleted.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function submitDraft(event?: FormEvent<HTMLFormElement>) {
     event?.preventDefault()
     if (!draft) return
@@ -245,7 +267,7 @@ export function PeoplePage({ state, initialSearch = "" }: { state: CrmState; ini
           </div> : null}
           {!inviteMode ? <div className={styles.passwordField}><label className={styles.fieldLabel}>{editingEmail ? "Set a new password (optional)" : "Temporary password"}<input type="text" minLength={8} maxLength={256} pattern=".*[0-9].*" autoComplete="new-password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} placeholder="8+ characters with a number" /></label><div><button className="button-secondary" type="button" onClick={() => setDraft({ ...draft, password: generatedPassword() })}>Generate password</button><button className="button-secondary" type="button" disabled={!draft.password} onClick={() => void copyPassword()}>Copy</button></div><p className={styles.helperText}>Share temporary credentials privately. A reset is required after sharing.</p></div> : <p className={styles.helperText}>The member sets their own password using a one-time setup link. Email delivery opens in your mail app so you can review it before sending.</p>}
           {editingEmail ? <label className={styles.activeToggle}><input type="checkbox" checked={draft.active} disabled={draft.email === state.user.email} onChange={(event) => setDraft({ ...draft, active: event.target.checked })} /><span>Allow this member to sign in</span></label> : null}
-          <footer className={styles.modalActions}><button className="button-secondary" type="button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button><button className="button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : inviteMode ? "Create invite link" : editingEmail ? "Save member" : "Grant access"}</button></footer>
+          <footer className={styles.modalActions}>{canDelete && !inviteUrl ? <button className="finance-danger-button" type="button" disabled={saving} onClick={() => void deleteMember()}>Delete person</button> : null}<button className="button-secondary" type="button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button><button className="button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : inviteMode ? "Create invite link" : editingEmail ? "Save member" : "Grant access"}</button></footer>
         </form>}
       </section>
     </div> : null}
