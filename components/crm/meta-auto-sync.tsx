@@ -37,7 +37,7 @@ export function agoLabel(at: number) {
  * The server decides (based on the interval in Settings), so several open tabs never sync more than once.
  */
 export function useMetaAutoSync(state: CrmState | null) {
-  const enabled = Boolean(state && state.meta?.connected && canSeeCampaigns(state.user.role) && Number(state.meta.sync?.intervalMinutes || 0) > 0)
+  const enabled = Boolean(state && state.meta?.connected && canSeeCampaigns(state.user.role) && !state.user.clientStaff && state.user.clientRole !== "accountant" && Number(state.meta.sync?.intervalMinutes || 0) > 0)
   const knownRun = Number(state?.meta?.sync?.lastRunAt || 0)
   const knownRef = useRef(knownRun)
   knownRef.current = knownRun

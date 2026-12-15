@@ -411,7 +411,8 @@ function TeamOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings }:
 
 function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings, onRequestTask }: OverviewProps) {
   const records = state.records
-  const portal = usePortalDashboard()
+  // Sales staff only work leads and are sent there; they never load the owner's dashboard.
+  const portal = usePortalDashboard(!state.user.clientStaff)
   const [teamOpen, setTeamOpen] = useState(false)
   // What this person's role covers: the owner sees everything; managers and viewers the work; accountants billing.
   const canWork = clientCan(state.user, "work"), canBilling = clientCan(state.user, "billing"), canRequest = clientCan(state.user, "request")

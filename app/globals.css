@@ -2878,3 +2878,16 @@ html:has(.login-page) { background: #F7F6FB; }
 .login-divider { margin: 0; }
 .login-shell .login-footer + .login-legal { margin-top: -10px; }
 @media (max-width: 480px) { .login-shell { justify-content: center; padding-block: 24px; } .login-shell > .login-card { padding: 28px 22px 26px; } }
+
+/* Mobile layout guard: horizontal scroll areas contain their own absolutely positioned children
+   (screen-reader labels, menus), so nothing inside a wide table can stretch the page on phones. */
+.finance-table-scroll, .finance-report-table-wrap, .data-table-scroll, .profit-table-wrap, .ads-manager-table-wrap,
+.lead-table-wrap, .lq-table-wrap, .report-table-wrap, .task-board, [class*="table-scroll"], [class*="table-wrap"] { position: relative; }
+@media (max-width: 700px) {
+  .task-view-toggle { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .task-view-toggle > * { flex: 0 0 auto; }
+}
+/* Touch screens: checkboxes and radios big enough to hit with a finger. */
+@media (pointer: coarse) {
+  input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; min-width: 20px; }
+}

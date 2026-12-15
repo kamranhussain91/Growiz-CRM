@@ -36,14 +36,15 @@ function Kpi({ label, value, children, onClick }: { label: string; value: string
   return onClick ? <button type="button" className="portal-kpi" onClick={onClick}>{body}</button> : <div className="portal-kpi">{body}</div>
 }
 
-export function usePortalDashboard() {
+export function usePortalDashboard(enabled = true) {
   const [data, setData] = useState<PortalDashboard | null>(null)
   const [error, setError] = useState("")
   useEffect(() => {
+    if (!enabled) return
     let live = true
     crmAction<PortalDashboard>({ action: "portalDashboard" }).then((result) => { if (live) setData(result) }).catch((reason) => { if (live) setError(reason instanceof Error ? reason.message : "Results could not be loaded.") })
     return () => { live = false }
-  }, [])
+  }, [enabled])
   return { data, error }
 }
 
