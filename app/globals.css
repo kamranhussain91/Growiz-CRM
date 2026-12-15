@@ -2891,3 +2891,7 @@ html:has(.login-page) { background: #F7F6FB; }
 @media (pointer: coarse) {
   input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; min-width: 20px; }
 }
+
+/* Finance tabs stay pinned flush under the header at every screen size (the header is 56px, not the old 68px),
+   so content never scrolls through a gap above the tabs. The shadow hides any sub-pixel seam. */
+.crm-shell .finance-tabs { top: var(--growiz-header-height); z-index: 15; box-shadow: 0 -2px 0 var(--background); }
