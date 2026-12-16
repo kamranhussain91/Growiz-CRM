@@ -34,6 +34,8 @@ export function DeliverablesPanel({ state, mode, clientId = "", onOpenClient }: 
   const forClient = mode === "client"
   const months = Array.from({ length: 6 }, (_, index) => { const d = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - index, 1)); return d.toISOString().slice(0, 7) })
   const withoutPackage = isAdmin && mode === "admin" ? state.records.filter((record) => record.kind === "client" && ["Active", "Onboarding"].includes(String(record.data.status || "Active")) && !(rows || []).some((row) => row.client === record.id)) : []
+  // Package delivery is internal: never shown to a client login.
+  if (state.user.role === "client") return null
   if (mode === "client" && rows && !rows.length) return null
   return <section className={`overview-panel deliverables ${mode === "hub" || mode === "client" ? "is-compact" : ""}`}>
     <div className="overview-panel-heading portal-toolbar">

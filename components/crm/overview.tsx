@@ -479,7 +479,6 @@ function ClientOverview({ state, onNavigate, onOpenRecord, onOpenClientMeetings,
         ))}</div> : <EmptyState title="Nothing needs your attention" description="Creative approvals and invoices due soon will appear here." />}
       </Panel>
       <MeetingCalendar state={state} onOpenClientMeetings={onOpenClientMeetings} onNavigate={onNavigate} />
-      {canWork ? <DeliverablesPanel state={state} mode="client" /> : null}
       <div className="stat-grid stat-grid-client">
         <StatCard label="Waiting for your approval" value={reviewCreatives.filter((record) => rowStatus(record).toLowerCase() === "in review").length + tasks.filter((record) => rowStatus(record).toLowerCase() === "in review").length} detail="Creatives and work ready to approve" tone={reviewCreatives.length || tasks.some((record) => rowStatus(record).toLowerCase() === "in review") ? "warning" : "default"} onClick={() => onNavigate("task")} />
         <StatCard label="Tasks complete" value={`${completion}%`} detail={`${counts[3]} of ${totalTasks} tasks`} onClick={() => onNavigate("task")} />
