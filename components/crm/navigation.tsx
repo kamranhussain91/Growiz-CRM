@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import {
   Activity,
   Bell,
+  Bot,
   BriefcaseBusiness,
   CalendarRange,
   FileChartColumn,
@@ -46,6 +47,7 @@ const sections = [
       { id: "client", label: "Clients", icon: BriefcaseBusiness },
       { id: "task", label: "Tasks", icon: ListTodo },
       { id: "requests", label: "Requests", icon: MessageSquarePlus },
+      { id: "automation", label: "Automation", icon: Bot },
     ],
   },
   {
@@ -104,6 +106,7 @@ function canSeeItem(id: string, role: CrmRole, staff = false, user?: Pick<CrmUse
     return false
   }
   if (id === "requests" || id === "monthly-reports" || id === "documents" || id === "operations") return role === "owner" || role === "admin"
+  if (id === "automation") return role === "owner" || role === "admin" || isTeamRole(role)
   if (id === "content") return role === "owner" || role === "admin" || isTeamRole(role)
   if (id === "finance" || id === "member" || id === "lead" || id === "settings") return role === "owner" || role === "admin"
   if (id === "client") return role === "owner" || role === "admin" || isTeamRole(role) || role === "client"

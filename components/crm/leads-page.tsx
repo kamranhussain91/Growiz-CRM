@@ -19,6 +19,7 @@ import { setStageLabelOverrides, ago, BOARD_STAGES, countLeads, downloadText, gu
 import "./leads.css"
 import { ClientTeamDialog } from "./client-team-dialog"
 import { clientRoleOf } from "./roles"
+import { SalesReminders } from "./sales-reminders"
 
 type ListResult = { isStaff?: boolean; people?: LeadPerson[]; leads: Lead[]; sources: LeadSourceInfo[]; meetingLabel: string; lostReasons: string[] }
 const ALL_TIME: DateRangeValue = { preset: "maximum", since: "", until: "" }
@@ -160,6 +161,7 @@ export function LeadsPage({ state, scope = "", dealPanel, headerExtra, onLoaded 
         {!viewOnly ? <button className="button-primary" type="button" onClick={() => setDialog("add")}><Plus aria-hidden="true" /> Add lead</button> : null}
       </>} />
     {headerExtra}
+    {!scope && !viewOnly ? <SalesReminders onOpenLead={setSelectedId} reloadKey={data.leads.reduce((sum, lead) => sum + lead.version, 0)} /> : null}
 
 
     <div className="leads-toolbar">

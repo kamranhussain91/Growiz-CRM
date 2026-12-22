@@ -63,7 +63,7 @@ const rows=k=>state.records.filter(r=>r.kind===k),find=id=>state.records.find(r=
 const allowed=k=>(k!=='campaign'||canSeeCampaigns(state.user.role))&&allowedByRole(k);
 const clientRoleNow=()=>state.user.role!=='client'?'':state.user.clientStaff?'sales':(state.user.clientRole||'owner');
 const portalRoutes=['requests','content','monthly-reports','documents'];
-const allowedByRole=k=>{const r=clientRoleNow();if(portalRoutes.includes(k))return admin()||(k==='content'&&isTeamRole(state.user.role))||(k==='documents'?r==='owner':['owner','manager','viewer'].includes(r));if(k==='operations')return admin();if(r==='accountant')return ['overview','client','preferences'].includes(k);return allowedByRoleBase(k)};
+const allowedByRole=k=>{const r=clientRoleNow();if(portalRoutes.includes(k))return admin()||(k==='content'&&isTeamRole(state.user.role))||(k==='documents'?r==='owner':['owner','manager','viewer'].includes(r));if(k==='automation')return admin()||isTeamRole(state.user.role);if(k==='operations')return admin();if(r==='accountant')return ['overview','client','preferences'].includes(k);return allowedByRoleBase(k)};
 const allowedByRoleBase=k=>state.user.clientStaff?(k==='leads'||k==='preferences'):k==='overview'||k==='preferences'||(k==='leads'&&state.user.role==='client')||(k==='lead-quality'&&(admin()||['team','marketer'].includes(state.user.role)))||(k==='finance'||k==='member'||k==='lead'||k==='settings'?admin():k==='client'?admin()||isTeamRole(state.user.role)||state.user.role==='client':k==='creatives-assets'?admin()||isTeamRole(state.user.role)||state.user.role==='client':admin()||(isTeamRole(state.user.role)&&workTypes.includes(k))||(state.user.role==='client'&&workTypes.includes(k)));
 
 const writable=k=>admin()||(k==='campaign'?canManageCampaigns(state.user.role):isTeamRole(state.user.role)&&['creative','asset'].includes(k));
@@ -282,7 +282,7 @@ function legacyFinanceDashboard(){
 
 
 function drawLegacyShell(){
- const routes=['overview','lead','client','task','requests','campaign','creatives-assets','content','monthly-reports','documents','finance','operations','member','preferences','settings','leads','lead-quality'];
+ const routes=['overview','lead','client','task','requests','campaign','creatives-assets','content','monthly-reports','documents','finance','operations','automation','member','preferences','settings','leads','lead-quality'];
  const nav=$('nav');
  const focused=document.activeElement?.dataset.go;
  if(!nav.children.length){

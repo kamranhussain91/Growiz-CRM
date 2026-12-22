@@ -6,3 +6,5 @@ export function agreementSpec(document: unknown, agency: Agency): Record<string,
 export function reportSpec(report: unknown): Record<string, unknown>
 export function downloadAgreement(document: unknown, agency: Agency): Promise<void>
 export function downloadReport(report: unknown): Promise<void>
+export function internalReportSpec(report: unknown, extra: unknown): Record<string, unknown>
+export function downloadInternalReport(report: unknown, extra: unknown): Promise<void>

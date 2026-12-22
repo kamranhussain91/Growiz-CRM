@@ -69,6 +69,7 @@ export function brandedDocument(jsPDF, logo, spec) {
 
   // ---------- blocks ----------
   for (const block of spec.blocks || []) {
+    if (block.type === 'pagebreak') { newPage(); continue }
     if (block.type === 'parties') {
       const half = (W - 12) / 2
       const party = (x, p) => {
@@ -273,6 +274,24 @@ const safeName = (value) => String(value || 'Growiz-document').replace(/[^\w.-]+
 export async function downloadAgreement(document, agency) {
   const { jsPDF, logo } = await pdfTools()
   brandedDocument(jsPDF, logo, agreementSpec(document, agency)).save(`${safeName(`${document.number} ${document.clientName}`)}${document.status === 'Signed' || document.status === 'Accepted' ? '-signed' : ''}.pdf`)
+}
+/** Two-page internal report: page 1 results, page 2 source checks, gaps, delivery and next tests. */
+export function internalReportSpec(report, extra, cap = 6) {
+  const full = reportSpec(report), end = full.blocks.findIndex((block) => block.text === 'Work delivered'), clip = (value, max) => String(value || '').length > max ? `${String(value).slice(0, max).replace(/\s+\S*$/, '')}…` : value
+  const results = (end < 0 ? full.blocks : full.blocks.slice(0, end)).map((block) => block.type === 'table' ? { ...block, rows: block.rows.slice(0, cap).map((row) => [clip(row[0], 60), ...row.slice(1)]) } : block.type === 'list' ? { ...block, items: block.items.slice(0, cap).map((item) => clip(item, 160)) } : block.type === 'paragraph' ? { ...block, text: clip(block.text, cap * 110) } : block)
+  const list = (items, empty) => ({ type: 'list', items: items.length ? items.slice(0, cap + 2).map((item) => clip(item, 160)) : [empty] })
+  const blocks = [...results, ...(cap < 6 ? [{ type: 'note', text: 'Shortened to fit two pages. Full details are in Reports.' }] : []), { type: 'pagebreak' }, { type: 'heading', text: 'Totals checked against the CRM' }, { type: 'table', columns: extra.checked.columns, widths: [66, 36, 40, 32], rows: extra.checked.rows.map((row) => row.map(String)) }, { type: 'heading', text: 'Source gaps' }, list(extra.missing, 'No gaps found.'), { type: 'heading', text: 'Delivery' }, list(extra.deliverables.map((item) => `${item.label}: ${item.done} of ${item.qty}`), 'No monthly package is set.'), { type: 'heading', text: 'Proposed tests' }, list(extra.tests, 'No approved test yet.')]
+  return { ...full, title: 'Report draft', status: 'Draft', blocks }
+}
+/** Tries the full detail first and shortens step by step until it fits on two pages. */
+export function internalReport(jsPDF, logo, report, extra) {
+  let doc
+  for (const cap of [6, 5, 4, 3, 2]) { doc = brandedDocument(jsPDF, logo, internalReportSpec(report, extra, cap)); if (doc.getNumberOfPages() <= 2) break }
+  return doc
+}
+export async function downloadInternalReport(report, extra) {
+  const { jsPDF, logo } = await pdfTools()
+  internalReport(jsPDF, logo, report, extra).save(`${safeName(`${report.clientName} ${report.label} internal draft`)}.pdf`)
 }
 export async function downloadReport(report) {
   const { jsPDF, logo } = await pdfTools()

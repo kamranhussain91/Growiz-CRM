@@ -41,6 +41,7 @@ const LeadsPage = lazyTab("leads", () => import("@/components/crm/leads-page").t
 const LeadQualityPage = lazyTab("lead-quality", () => import("@/components/crm/lead-quality-page").then((mod) => ({ default: mod.LeadQualityPage })))
 const AgencyPipelinePage = lazyTab("lead", () => import("@/components/crm/agency-pipeline-page").then((mod) => ({ default: mod.AgencyPipelinePage })))
 const OperationsPage = lazyTab("operations", () => import("@/components/crm/operations-page").then((mod) => ({ default: mod.OperationsPage })))
+const AutomationPage = lazyTab("automation", () => import("@/components/crm/automation-page").then((mod) => ({ default: mod.AutomationPage })))
 const RequestsPage = lazyTab("requests", () => import("@/components/crm/requests-page").then((mod) => ({ default: mod.RequestsPage })))
 const ContentCalendarPage = lazyTab("content", () => import("@/components/crm/content-calendar-page").then((mod) => ({ default: mod.ContentCalendarPage })))
 const ReportsPage = lazyTab("monthly-reports", () => import("@/components/crm/reports-page").then((mod) => ({ default: mod.ReportsPage })))
@@ -76,6 +77,7 @@ declare global {
 }
 
 const routeLabels: Record<string, string> = {
+  automation: "Automation",
   overview: "Overview",
   lead: "Sales pipeline",
   operations: "Operations",
@@ -362,6 +364,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
   const showLeads = Boolean(crm && route === "leads" && crm.user.role === "client" && !locked)
   const showLeadQuality = Boolean(crm && route === "lead-quality" && canManageCampaigns(crm.user.role) && !locked)
   const showOperations = Boolean(crm && route === "operations" && ["owner", "admin"].includes(crm.user.role) && !locked)
+  const showAutomation = Boolean(crm && route === "automation" && canSeeRoute("automation", crm.user) && !locked)
   const showRequests = Boolean(crm && route === "requests" && canSeeRoute("requests", crm.user) && !locked)
   const showContent = Boolean(crm && route === "content" && canSeeRoute("content", crm.user) && !locked)
   const showReports = Boolean(crm && route === "monthly-reports" && canSeeRoute("monthly-reports", crm.user) && !locked)
@@ -395,7 +398,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
         <main className="main-content" id="main-content" aria-busy={!crm && !error && !locked}>
           {error && !crm && !locked ? <section className="load-error" role="alert"><AlertTriangle aria-hidden="true" /><h1>Workspace unavailable</h1><p>{error}</p><div className="page-header-actions"><button className="button-secondary" type="button" onClick={() => { setError(""); void window.GROWIZ_REFRESH?.() }}>Retry</button><a href="/login">Return to sign in</a></div></section> : null}
           {!crm && !error && !locked ? <GrowizLoading kind="workspace" /> : null}
-          <div id="app" className="app-view" aria-live="polite" aria-busy={!crm && !locked} hidden={!locked && (!crm || showOverview || showCampaigns || showAssets || showPipeline || showClients || showTasks || showPeople || showPreferences || showFinance || showSettings || showLeads || showLeadQuality || showOperations || showRequests || showContent || showReports || showDocuments)} />
+          <div id="app" className="app-view" aria-live="polite" aria-busy={!crm && !locked} hidden={!locked && (!crm || showOverview || showCampaigns || showAssets || showPipeline || showClients || showTasks || showPeople || showPreferences || showFinance || showSettings || showLeads || showLeadQuality || showOperations || showAutomation || showRequests || showContent || showReports || showDocuments)} />
           <Suspense fallback={<GrowizLoading />}>
           {showOverview && crm ? <Overview state={crm} onNavigate={navigate} onOpenRecord={openRecord} onOpenClientMeetings={openClientMeetings} onRequestTask={crm.user.role === "client" ? () => createRecord("task", crm.user.client || "") : undefined} /> : null}
           {showCampaigns && crm ? <CampaignsPage state={crm} onCreate={(kind) => createRecord(kind)} onEdit={editRecord} /> : null}
@@ -410,6 +413,7 @@ export function CrmShell({ demoMode }: { demoMode: boolean }) {
           {showPreferences && crm ? <NotificationPreferencesPage state={crm} /> : null}
           {showLeads && crm ? <LeadsPage state={crm} /> : null}
           {showLeadQuality && crm ? <LeadQualityPage state={crm} /> : null}
+          {showAutomation && crm ? <AutomationPage state={crm} onNavigate={navigate} /> : null}
           {showRequests && crm ? <RequestsPage state={crm} onOpenRecord={openRecord} onNewRequest={crm.user.role === "client" ? () => createRecord("task", crm.user.client || "") : undefined} /> : null}
           {showContent && crm ? <ContentCalendarPage state={crm} /> : null}
           {showReports && crm ? <ReportsPage state={crm} /> : null}
